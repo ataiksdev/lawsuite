@@ -78,8 +78,20 @@ async def _send(*, to: str, subject: str, html: str) -> None:
     env var change, no code change.
     """
     if _smtp_configured():
-        await asyncio.to_thread(_send_via_smtp, to=to, subject=subject, html=html)
-    else:
+        try:
+            await asyncio.to_thread(_send_via_smtp, to=to, subject=subject, html=html)
+            return
+        except Exception as e:
+            print(f"[EMAIL ERROR] Failed to send email via SMTP ({e})")
+            if settings.resend_api_key:
+                print("[EMAIL INFO] Attempting fallback to Resend API...")
+                try:
+                    await asyncio.to_thread(_send_via_resend, to=to, subject=subject, html=html)
+                    return
+                except Exception as re:
+                    print(f"[EMAIL ERROR] Resend fallback also failed ({re})")
+            raise e
+    elif settings.resend_api_key:
         await asyncio.to_thread(_send_via_resend, to=to, subject=subject, html=html)
 
 
@@ -109,8 +121,12 @@ async def send_invite_email(
         invite_url=invite_url,
         org_name=org_name,
     )
-    await _send(to=to, subject=f"You've been invited to join {org_name}", html=html)
-    print(f"[EMAIL] Invite sent to {to}")
+    try:
+        await _send(to=to, subject=f"You've been invited to join {org_name}", html=html)
+        print(f"[EMAIL] Invite sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send invite email to {to}: {e}")
+        print(f"[EMAIL FALLBACK] Invite URL for {to}: {invite_url}")
 
 
 # ---------------------------------------------------------------------------
@@ -133,8 +149,12 @@ async def send_password_reset_email(
         name=name or to,
         reset_url=reset_url,
     )
-    await _send(to=to, subject="Reset your Lawmate password", html=html)
-    print(f"[EMAIL] Password reset sent to {to}")
+    try:
+        await _send(to=to, subject="Reset your Lawmate password", html=html)
+        print(f"[EMAIL] Password reset sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send password reset email to {to}: {e}")
+        print(f"[EMAIL FALLBACK] Reset URL for {to}: {reset_url}")
 
 
 # ---------------------------------------------------------------------------
@@ -162,8 +182,11 @@ async def send_matter_update_email(
         change_summary=change_summary,
         matter_url=matter_url,
     )
-    await _send(to=to, subject=f"Matter updated: {matter_title}", html=html)
-    print(f"[EMAIL] Matter update sent to {to}")
+    try:
+        await _send(to=to, subject=f"Matter updated: {matter_title}", html=html)
+        print(f"[EMAIL] Matter update sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send matter update email to {to}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -193,8 +216,11 @@ async def send_task_assigned_email(
         priority=priority.capitalize(),
         task_url=task_url,
     )
-    await _send(to=to, subject=f"Task assigned to you: {task_title}", html=html)
-    print(f"[EMAIL] Task assigned sent to {to}")
+    try:
+        await _send(to=to, subject=f"Task assigned to you: {task_title}", html=html)
+        print(f"[EMAIL] Task assigned sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send task assigned email to {to}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -226,8 +252,11 @@ async def send_document_shared_email(
         matter_url=matter_url,
         version_label=version_label,
     )
-    await _send(to=to, subject=f"New document: {document_name}", html=html)
-    print(f"[EMAIL] Document shared sent to {to}")
+    try:
+        await _send(to=to, subject=f"New document: {document_name}", html=html)
+        print(f"[EMAIL] Document shared sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send document shared email to {to}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -259,8 +288,11 @@ async def send_task_due_soon_email(
         priority=priority.capitalize(),
         matter_url=matter_url,
     )
-    await _send(to=to, subject=f"Task due soon: {task_title}", html=html)
-    print(f"[EMAIL] Task due soon sent to {to}")
+    try:
+        await _send(to=to, subject=f"Task due soon: {task_title}", html=html)
+        print(f"[EMAIL] Task due soon sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send task due soon email to {to}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -294,8 +326,11 @@ async def send_calendar_event_due_email(
         location_line=location_line,
         calendar_url=_html.escape(calendar_url),
     )
-    await _send(to=to, subject=f"Upcoming: {event_title}", html=html)
-    print(f"[EMAIL] Calendar event reminder sent to {to}")
+    try:
+        await _send(to=to, subject=f"Upcoming: {event_title}", html=html)
+        print(f"[EMAIL] Calendar event reminder sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send calendar event reminder to {to}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -356,5 +391,8 @@ async def send_weekly_digest_email(
         due_soon_section=_digest_section("Due this week", due_soon),
         tasks_url=_html.escape(tasks_url),
     )
-    await _send(to=to, subject="Your weekly task digest", html=html)
-    print(f"[EMAIL] Weekly digest sent to {to}")
+    try:
+        await _send(to=to, subject="Your weekly task digest", html=html)
+        print(f"[EMAIL] Weekly digest sent to {to}")
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send weekly digest email to {to}: {e}")

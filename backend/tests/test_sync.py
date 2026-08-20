@@ -157,6 +157,62 @@ async def test_apply_accepts_timestamps_as_fetched_from_changes(client: AsyncCli
 
 
 @pytest.mark.asyncio
+async def test_apply_accepts_date_only_fields_as_fetched_from_changes(client: AsyncClient):
+    """
+    Regression test: plain Date columns (invoices.issue_date/due_date,
+    reports.date_from/date_to, disbursements.incurred_at, tasks.due_date)
+    are a different SQLAlchemy type from DateTime -- the DateTime coercion
+    fix above didn't cover them, and asyncpg rejected a bare "2026-03-01"
+    string the same way it rejected un-coerced timestamps.
+    """
+    source_token, _, source_org_id = await _register(client)
+    source_headers = {"Authorization": f"Bearer {source_token}"}
+
+    cl = await client.post("/clients/", json={"name": "Date Field Client"}, headers=source_headers)
+    client_id = cl.json()["id"]
+    inv = await client.post(
+        "/invoices",
+        json={
+            "client_id": client_id,
+            "vat_enabled": False,
+            "wht_enabled": False,
+            "due_date": "2026-04-14",
+            "line_items": [
+                {"kind": "professional_fee", "description": "Work", "unit_amount_kobo": 100_00, "quantity": 1}
+            ],
+        },
+        headers=source_headers,
+    )
+    assert inv.status_code == 201
+
+    changes = (await client.get("/sync/changes", headers=source_headers)).json()
+    fetched_row = changes["tables"]["invoices"][0]
+    assert fetched_row["due_date"] == "2026-04-14"
+
+    dest_reg = await client.post(
+        "/auth/register",
+        json={
+            "org_name": "Sync Test Firm 3",
+            "full_name": "Chike Nwosu",
+            "email": "chike@synctest.ng",
+            "password": "TestPass123",
+        },
+    )
+    dest_body = dest_reg.json()
+    dest_headers = {"Authorization": f"Bearer {dest_body['tokens']['access_token']}"}
+    fetched_row["organisation_id"] = dest_body["organisation"]["id"]
+    # client_id is NOT NULL -- a real sync would also carry the client row
+    # over, but that's covered by the earlier client-sync test; here we
+    # only need some valid client on the destination org to satisfy the FK.
+    dest_client = await client.post("/clients/", json={"name": "Dest Client"}, headers=dest_headers)
+    fetched_row["client_id"] = dest_client.json()["id"]
+
+    resp = await client.post("/sync/apply", json={"tables": {"invoices": [fetched_row]}}, headers=dest_headers)
+    assert resp.status_code == 200
+    assert resp.json()["written"]["invoices"] == 1
+
+
+@pytest.mark.asyncio
 async def test_apply_ignores_row_claiming_another_org(client: AsyncClient):
     token_a, _, org_a = await _register(client)
     headers_a = {"Authorization": f"Bearer {token_a}"}

@@ -114,10 +114,13 @@ export async function runSync(localAccessToken: string, options: { forceThroughC
         (pushToCloud[table] ??= []).push(localRow);
         continue;
       }
-      // changed on both sides since last sync
-      const isConflict = UPDATE_TRACKED_TABLES.has(table)
-        ? true // both sides independently touched this row's updated_at since `since`
-        : JSON.stringify(localRow) !== JSON.stringify(cloudRow); // no timestamp — only a real conflict if values actually differ
+      // Present in both sides' "changed since `since`" sets doesn't by
+      // itself mean a real conflict -- on the very first sync (`since` is
+      // null) that set is just "every row that exists," so two sides
+      // holding byte-identical data (e.g. freshly migrated) would
+      // otherwise all be flagged as "conflicting" for no reason. Only
+      // flag it when the content actually differs.
+      const isConflict = JSON.stringify(localRow) !== JSON.stringify(cloudRow);
 
       if (!isConflict) continue;
 

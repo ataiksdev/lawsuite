@@ -38,7 +38,10 @@ __pycache__/
 run-lawsuite.ps1
 run-lawsuite.sh
 
-# Celery beat files
+# Celery beat files — local scheduler state (last-run timestamps), not
+# read by anything else; committing it is pure binary churn with every
+# local run.
+backend/celerybeat-schedule
 backend/celerybeat-schedule-shm
 backend/celerybeat-schedule-wal
 

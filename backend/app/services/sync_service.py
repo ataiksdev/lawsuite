@@ -29,10 +29,10 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Select, and_, or_, select
+from sqlalchemy import Date, DateTime, Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -158,10 +158,12 @@ def _coerce_value(model: type, column_name: str, value: Any) -> Any:
     bool, None, dict/list). asyncpg's bind processor accepts a plain str
     for UUID columns, but NOT for Enum columns assigned via plain setattr
     (leaves a raw str where an Enum member is expected, breaking downstream
-    code like InvoiceService._recompute_totals's `item.kind.value`) or for
-    DateTime columns (asyncpg raises DataError on a str instead of a real
-    datetime — confirmed by hand against a live apply, not assumed). Both
-    are converted explicitly here.
+    code like InvoiceService._recompute_totals's `item.kind.value`), nor
+    for DateTime or Date columns (asyncpg raises DataError on a str instead
+    of a real datetime/date — confirmed by hand against a live apply, not
+    assumed; Reports.date_from/date_to are Date, not DateTime, and are a
+    separate column type from SQLAlchemy's perspective, not a subclass).
+    All three are converted explicitly here.
     """
     if value is None:
         return value
@@ -173,6 +175,8 @@ def _coerce_value(model: type, column_name: str, value: Any) -> Any:
         return enum_class(value)
     if isinstance(column.type, DateTime) and isinstance(value, str):
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if isinstance(column.type, Date) and isinstance(value, str):
+        return date.fromisoformat(value)
     return value
 
 

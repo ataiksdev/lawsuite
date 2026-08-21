@@ -64,6 +64,13 @@ async def test_sensitive_fields_never_returned(client: AsyncClient):
     resp = await client.get("/sync/changes", headers=headers)
     tables = resp.json()["tables"]
 
+    # Regression guard: users is scoped via a join through
+    # organisation_members, and a wrong join condition previously made
+    # this silently return zero rows -- which made every assertion below
+    # vacuously true without actually checking anything. Assert something
+    # is here first, or the checks below prove nothing.
+    assert len(tables["users"]) >= 1
+
     for org in tables["organisations"]:
         assert "google_access_token" not in org
         assert "google_refresh_token" not in org
@@ -210,6 +217,69 @@ async def test_apply_accepts_date_only_fields_as_fetched_from_changes(client: As
     resp = await client.post("/sync/apply", json={"tables": {"invoices": [fetched_row]}}, headers=dest_headers)
     assert resp.status_code == 200
     assert resp.json()["written"]["invoices"] == 1
+
+
+@pytest.mark.asyncio
+async def test_apply_writes_dependent_tables_regardless_of_payload_order(client: AsyncClient):
+    """
+    Regression test: apply_changes must write tables in FK-dependency
+    order (users before matters, etc.) rather than trusting whatever
+    order the client's JSON body happened to list them in -- a real sync
+    pulling a never-before-seen user together with a matter assigned to
+    them previously 500'd with a ForeignKeyViolationError when matters
+    landed first. Deliberately puts "matters" before "users" and "clients"
+    in the dict below to prove the server reorders, not the test.
+    """
+    token, _, org_id = await _register(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    new_user_id = str(uuid.uuid4())
+    new_client_id = str(uuid.uuid4())
+    new_matter_id = str(uuid.uuid4())
+
+    payload = {
+        "tables": {
+            "matters": [
+                {
+                    "id": new_matter_id,
+                    "organisation_id": org_id,
+                    "client_id": new_client_id,
+                    "assigned_to": new_user_id,
+                    "idempotency_key": None,
+                    "title": "Out-of-order Matter",
+                    "reference_no": "OOO-001",
+                    "matter_type": "advisory",
+                    "status": "intake",
+                    "description": None,
+                }
+            ],
+            "clients": [
+                {
+                    "id": new_client_id,
+                    "organisation_id": org_id,
+                    "name": "Out-of-order Client",
+                    "email": None, "phone": None, "billing_address": None, "tin": None,
+                    "notes": None, "is_active": True, "idempotency_key": None,
+                }
+            ],
+            "users": [
+                {
+                    "id": new_user_id,
+                    "email": "oo-user@synctest.ng",
+                    "full_name": "Out Of Order",
+                    "is_active": True,
+                    "is_verified": False,
+                }
+            ],
+        }
+    }
+
+    resp = await client.post("/sync/apply", json=payload, headers=headers)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["written"]["users"] == 1
+    assert body["written"]["clients"] == 1
+    assert body["written"]["matters"] == 1
 
 
 @pytest.mark.asyncio

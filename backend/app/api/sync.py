@@ -11,7 +11,7 @@ from fastapi import APIRouter
 
 from app.core.deps import AdminUser, ScopedDB
 from app.schemas.sync import SyncApplyRequest, SyncApplyResponse, SyncChangesResponse
-from app.services.sync_service import apply_rows, get_all_changes
+from app.services.sync_service import TABLE_REGISTRY, apply_rows, get_all_changes
 
 router = APIRouter()
 
@@ -35,9 +35,18 @@ async def get_changes(current_user: AdminUser, db: ScopedDB, since: datetime | N
 
 @router.post("/apply", response_model=SyncApplyResponse)
 async def apply_changes(payload: SyncApplyRequest, current_user: AdminUser, db: ScopedDB):
-    """Upsert a batch of rows pushed from the caller's side, scoped to the caller's own org."""
+    """
+    Upsert a batch of rows pushed from the caller's side, scoped to the
+    caller's own org. Applied in TABLE_REGISTRY's order (not whatever
+    order the client's JSON happened to list tables in) — some tables have
+    FKs into others (matters.assigned_to -> users, for one), and Postgres
+    checks those immediately, not at commit time, so writing a dependent
+    table before its dependency exists locally fails the whole batch.
+    """
     written = {}
-    for table_name, rows in payload.tables.items():
-        written[table_name] = await apply_rows(db, table_name, current_user.org_id, rows)
+    for cfg in TABLE_REGISTRY:
+        rows = payload.tables.get(cfg.name)
+        if rows:
+            written[cfg.name] = await apply_rows(db, cfg.name, current_user.org_id, rows)
     await db.commit()
     return SyncApplyResponse(written=written)

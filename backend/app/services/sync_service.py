@@ -54,7 +54,14 @@ class TableSyncConfig:
     # How to scope this table's rows to a single organisation. Exactly one
     # of org_column / org_via_join / is_org_itself is set.
     org_column: str | None = "organisation_id"
-    org_via_join: tuple[type, str, str] | None = None  # (join_model, join_fk_col_on_this_table, org_column_on_join_model)
+    # (join_model, this_table_join_col, join_model_join_col, org_column_on_join_model).
+    # The two join_col entries are named separately (not assumed to be
+    # join_model's primary key) because the join direction differs by
+    # table: matter_document_versions has an FK *to* its join model's PK
+    # (document_id -> MatterDocument.id), but users is the reverse — the
+    # join model (OrganisationMember) holds the FK *to* users.id via its
+    # own user_id column, not the other way around.
+    org_via_join: tuple[type, str, str, str] | None = None
     is_org_itself: bool = False  # this table IS organisations — scope by id == org_id
     conflict_key: tuple[str, ...] = ("id",)
     excluded_columns: tuple[str, ...] = field(default_factory=tuple)
@@ -67,6 +74,16 @@ def _cols(model: type, exclude: tuple[str, ...] = ()) -> list[str]:
 
 TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig("organisations", models.Organisation, update_tracked=True, org_column=None, is_org_itself=True),
+    # users must be applied before anything that references it by FK
+    # (matters.assigned_to, tasks.created_by, ...) — apply order follows
+    # this list's order (see api/sync.py's apply_changes), so this has to
+    # sit near the front, not after the tables that depend on it.
+    TableSyncConfig(
+        "users", models.User, update_tracked=True,
+        org_column=None,
+        org_via_join=(models.OrganisationMember, "id", "user_id", "organisation_id"),
+        excluded_columns=("hashed_password", "mfa_backup_codes", "password_reset_token", "invite_token"),
+    ),
     TableSyncConfig("organisation_members", models.OrganisationMember, update_tracked=False),
     TableSyncConfig("clients", models.Client, update_tracked=True),
     TableSyncConfig("matters", models.Matter, update_tracked=True),
@@ -78,7 +95,7 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig(
         "matter_document_versions", models.MatterDocumentVersion, update_tracked=False,
         org_column=None,
-        org_via_join=(models.MatterDocument, "document_id", "organisation_id"),
+        org_via_join=(models.MatterDocument, "document_id", "id", "organisation_id"),
     ),
     TableSyncConfig("matter_emails", models.MatterEmail, update_tracked=False),
     TableSyncConfig("matter_notes", models.Note, update_tracked=True),
@@ -93,15 +110,6 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig("billing_transactions", models.BillingTransaction, update_tracked=False),
     TableSyncConfig("notifications", models.Notification, update_tracked=False),
     TableSyncConfig("reports", models.Report, update_tracked=False),
-    # users: not org-scoped directly (a user can belong to multiple orgs) —
-    # scoped via organisation_members membership, same join pattern as
-    # matter_document_versions.
-    TableSyncConfig(
-        "users", models.User, update_tracked=True,
-        org_column=None,
-        org_via_join=(models.OrganisationMember, "id", "organisation_id"),
-        excluded_columns=("hashed_password", "mfa_backup_codes", "password_reset_token", "invite_token"),
-    ),
 ]
 
 TABLES_BY_NAME = {t.name: t for t in TABLE_REGISTRY}
@@ -112,11 +120,11 @@ def _org_scoped_query(cfg: TableSyncConfig, org_id: uuid.UUID) -> Select:
     if cfg.is_org_itself:
         return select(model).where(model.id == org_id)
     if cfg.org_via_join:
-        join_model, fk_col, join_org_col = cfg.org_via_join
-        fk_column = getattr(model, fk_col)
-        join_id_column = join_model.id
+        join_model, this_col, join_col, join_org_col = cfg.org_via_join
+        this_column = getattr(model, this_col)
+        join_column = getattr(join_model, join_col)
         org_column = getattr(join_model, join_org_col)
-        return select(model).join(join_model, fk_column == join_id_column).where(org_column == org_id)
+        return select(model).join(join_model, this_column == join_column).where(org_column == org_id)
     org_column = getattr(model, cfg.org_column)
     return select(model).where(org_column == org_id)
 

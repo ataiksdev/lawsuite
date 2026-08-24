@@ -283,6 +283,59 @@ async def test_apply_writes_dependent_tables_regardless_of_payload_order(client:
 
 
 @pytest.mark.asyncio
+async def test_apply_reassigns_matter_from_removed_user_and_audit_logs_it(client: AsyncClient):
+    """
+    Regression test for the real-world case that motivated this: a matter
+    synced in from the other side is assigned to a user who was removed
+    from the org there (their user row still exists, just isn't an org
+    member any more, so /sync/changes never hands them over) -- their old
+    assignment shouldn't kill the whole sync. It should land on the admin
+    who ran the sync, and be visible in the audit log rather than silently
+    rewritten.
+    """
+    token, admin_user_id, org_id = await _register(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    cl = await client.post("/clients/", json={"name": "Orphaned Assignment Client"}, headers=headers)
+    client_id = cl.json()["id"]
+
+    removed_user_id = str(uuid.uuid4())  # never sent in this payload -- stands in for a removed teammate
+    matter_id = str(uuid.uuid4())
+    payload = {
+        "tables": {
+            "matters": [
+                {
+                    "id": matter_id,
+                    "organisation_id": org_id,
+                    "client_id": client_id,
+                    "assigned_to": removed_user_id,
+                    "idempotency_key": None,
+                    "title": "Matter From Removed Assignee",
+                    "reference_no": "RA-001",
+                    "matter_type": "advisory",
+                    "status": "intake",
+                    "description": None,
+                }
+            ]
+        }
+    }
+
+    resp = await client.post("/sync/apply", json=payload, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["written"]["matters"] == 1
+
+    matter = await client.get(f"/matters/{matter_id}", headers=headers)
+    assert matter.json()["assigned_to"] == admin_user_id
+
+    audit = await client.get("/audit-logs", headers=headers)
+    entries = audit.json()["items"]
+    reassignment = next(e for e in entries if e["action"] == "sync.reassigned_missing_user")
+    assert reassignment["entity_id"] == matter_id
+    assert reassignment["actor_id"] == admin_user_id
+    assert reassignment["entry_metadata"]["previous_user_id"] == removed_user_id
+
+
+@pytest.mark.asyncio
 async def test_apply_ignores_row_claiming_another_org(client: AsyncClient):
     token_a, _, org_a = await _register(client)
     headers_a = {"Authorization": f"Bearer {token_a}"}

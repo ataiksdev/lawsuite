@@ -42,11 +42,16 @@ async def apply_changes(payload: SyncApplyRequest, current_user: AdminUser, db: 
     FKs into others (matters.assigned_to -> users, for one), and Postgres
     checks those immediately, not at commit time, so writing a dependent
     table before its dependency exists locally fails the whole batch.
+    current_user.user_id is also the fallback assignee for any row whose
+    "assigned to" user doesn't exist on this side (see
+    sync_service.reassign_missing_user_fk) — typically someone removed
+    from the org on the other side without their old assignments being
+    handed off first.
     """
     written = {}
     for cfg in TABLE_REGISTRY:
         rows = payload.tables.get(cfg.name)
         if rows:
-            written[cfg.name] = await apply_rows(db, cfg.name, current_user.org_id, rows)
+            written[cfg.name] = await apply_rows(db, cfg.name, current_user.org_id, current_user.user_id, rows)
     await db.commit()
     return SyncApplyResponse(written=written)

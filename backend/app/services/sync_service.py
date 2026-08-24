@@ -82,7 +82,24 @@ def _cols(model: type, exclude: tuple[str, ...] = ()) -> list[str]:
 
 
 TABLE_REGISTRY: list[TableSyncConfig] = [
-    TableSyncConfig("organisations", models.Organisation, update_tracked=True, org_column=None, is_org_itself=True),
+    TableSyncConfig(
+        "organisations", models.Organisation, update_tracked=True, org_column=None, is_org_itself=True,
+        # Billing/subscription state and third-party integration
+        # connections are owned by whichever environment they were set up
+        # in, not portable data -- the desktop install has no Paystack
+        # subscription of its own, and a stale local paystack_customer_code
+        # colliding with an unrelated existing value in production is
+        # exactly the collision this list exists to prevent (it's a
+        # UNIQUE column; syncing it 500'd the whole batch with a
+        # UniqueViolationError). google_access_token/google_refresh_token
+        # are already excluded via SENSITIVE_COLUMNS; these are their
+        # non-secret but equally environment-specific siblings.
+        excluded_columns=(
+            "paystack_customer_code", "paystack_subscription_code", "paystack_subscription_email_token",
+            "plan", "trial_ends_at", "trial_used", "feature_flags",
+            "google_token_expiry", "google_scopes", "drive_webhook_channel_id", "drive_webhook_expires_at",
+        ),
+    ),
     # users must be applied before anything that references it by FK
     # (matters.assigned_to, tasks.created_by, ...) — apply order follows
     # this list's order (see api/sync.py's apply_changes), so this has to

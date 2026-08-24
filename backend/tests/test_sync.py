@@ -336,6 +336,57 @@ async def test_apply_reassigns_matter_from_removed_user_and_audit_logs_it(client
 
 
 @pytest.mark.asyncio
+async def test_apply_never_touches_billing_fields_on_organisations(client: AsyncClient, db_session):
+    """
+    Regression test: paystack_customer_code (and the rest of an org's
+    billing/integration state) is owned by whichever environment set it
+    up, not portable sync data. Real-world failure this reproduces: a
+    desktop install's local org still carried its real
+    paystack_customer_code, and pushing it collided with an unrelated
+    org's pre-existing value in production on that UNIQUE column,
+    500ing the whole apply with a UniqueViolationError. Seeds that exact
+    collision directly against the DB (no API surface sets
+    paystack_customer_code) and confirms sync/apply no longer even
+    attempts to write it.
+    """
+    from sqlalchemy import select
+
+    from app.models.organisation import Organisation
+
+    token, _, org_id = await _register(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    other_org_id = str(uuid.uuid4())
+    db_session.add(
+        Organisation(
+            id=other_org_id,
+            name="Unrelated Org",
+            slug=f"unrelated-{other_org_id[:8]}",
+            paystack_customer_code="CUS_collision123",
+        )
+    )
+    await db_session.commit()
+
+    row = {
+        "id": org_id,
+        "name": "Sync Test Firm",
+        "slug": "sync-test-firm",
+        "is_active": True,
+        "paystack_customer_code": "CUS_collision123",  # would violate the UNIQUE constraint if actually written
+        "plan": "pro",  # would silently change the org's billing tier if actually written
+        "tin": "TIN-12345",
+    }
+    resp = await client.post("/sync/apply", json={"tables": {"organisations": [row]}}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["written"]["organisations"] == 1
+
+    org = (await db_session.execute(select(Organisation).where(Organisation.id == org_id))).scalar_one()
+    assert org.paystack_customer_code is None  # untouched -- never even attempted
+    assert org.plan == "free"  # untouched, not silently changed to "pro"
+    assert org.tin == "TIN-12345"  # ordinary profile field still applies normally
+
+
+@pytest.mark.asyncio
 async def test_apply_ignores_row_claiming_another_org(client: AsyncClient):
     token_a, _, org_a = await _register(client)
     headers_a = {"Authorization": f"Bearer {token_a}"}

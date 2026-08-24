@@ -36,6 +36,7 @@ from sqlalchemy import Date, DateTime, Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
+from app.services.audit_log_service import AuditLogService
 
 # Fernet-encrypted, environment-specific — never synced, regardless of
 # which table they appear on.
@@ -65,6 +66,14 @@ class TableSyncConfig:
     is_org_itself: bool = False  # this table IS organisations — scope by id == org_id
     conflict_key: tuple[str, ...] = ("id",)
     excluded_columns: tuple[str, ...] = field(default_factory=tuple)
+    # Columns holding a *responsibility* assignment (who's on the hook for
+    # this matter/task right now) rather than a historical fact (who
+    # created/commented/added it). Only these get reassigned to the
+    # syncing admin when their referenced user doesn't exist on this side
+    # (e.g. removed from the org on the other side, but never reassigned
+    # there) — every other user-FK column just gets nulled or, if it's
+    # NOT NULL, has the whole row skipped. See _apply_missing_user_fks.
+    reassign_missing_user_fk: tuple[str, ...] = field(default_factory=tuple)
 
 
 def _cols(model: type, exclude: tuple[str, ...] = ()) -> list[str]:
@@ -86,8 +95,8 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     ),
     TableSyncConfig("organisation_members", models.OrganisationMember, update_tracked=False),
     TableSyncConfig("clients", models.Client, update_tracked=True),
-    TableSyncConfig("matters", models.Matter, update_tracked=True),
-    TableSyncConfig("tasks", models.Task, update_tracked=True),
+    TableSyncConfig("matters", models.Matter, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
+    TableSyncConfig("tasks", models.Task, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
     TableSyncConfig("task_comments", models.TaskComment, update_tracked=True),
     TableSyncConfig("task_watchers", models.TaskWatcher, update_tracked=False, conflict_key=("task_id", "user_id")),
     TableSyncConfig("task_document_links", models.TaskDocumentLink, update_tracked=False, conflict_key=("task_id", "document_id")),
@@ -188,7 +197,53 @@ def _coerce_value(model: type, column_name: str, value: Any) -> Any:
     return value
 
 
-async def apply_rows(db: AsyncSession, table_name: str, org_id: uuid.UUID, rows: list[dict[str, Any]]) -> int:
+def _user_fk_columns(model: type) -> dict[str, bool]:
+    """Every column on this model that's a FK to users.id, mapped to whether it's nullable."""
+    result: dict[str, bool] = {}
+    for column in model.__table__.columns:
+        for fk in column.foreign_keys:
+            if fk.column.table.name == "users":
+                result[column.name] = column.nullable
+    return result
+
+
+def _repair_missing_user_fks(
+    cfg: TableSyncConfig, row: dict[str, Any], current_user_id: uuid.UUID, valid_user_ids: set[str]
+) -> tuple[bool, list[tuple[str, Any]]]:
+    """
+    A user-FK column can point at a user that doesn't exist on this side —
+    typically someone removed from the org on the other side without their
+    old matter/task assignments being reassigned first (their user row
+    itself is untouched, just no longer an org member there, so it never
+    makes it into a sync payload). Writing the row as-is would violate the
+    FK and fail the *entire* batch (Postgres checks FKs immediately, not
+    at commit).
+
+    Returns (should_write, reassignments). should_write is False if the
+    row should be skipped entirely (a NOT NULL user-FK with no valid
+    target — e.g. a notification's recipient). reassignments lists
+    (column, old_value) for every column silently handed to
+    current_user_id — the caller audit-logs these so a reassignment a
+    sync made on someone's behalf is never invisible to them.
+    """
+    reassignments: list[tuple[str, Any]] = []
+    for col, nullable in _user_fk_columns(cfg.model).items():
+        value = row.get(col)
+        if value is None or str(value) in valid_user_ids:
+            continue
+        if col in cfg.reassign_missing_user_fk:
+            reassignments.append((col, value))
+            row[col] = current_user_id
+        elif nullable:
+            row[col] = None
+        else:
+            return False, []
+    return True, reassignments
+
+
+async def apply_rows(
+    db: AsyncSession, table_name: str, org_id: uuid.UUID, current_user_id: uuid.UUID, rows: list[dict[str, Any]]
+) -> int:
     """
     Upsert a batch of rows for one table, scoped to org_id (every row is
     verified to belong to this org before being written — a caller can
@@ -202,11 +257,22 @@ async def apply_rows(db: AsyncSession, table_name: str, org_id: uuid.UUID, rows:
     model = cfg.model
     allowed_cols = set(_cols(model, cfg.excluded_columns))
     written = 0
+    audit = AuditLogService(db)
+
+    user_fk_cols = _user_fk_columns(model)
+    valid_user_ids: set[str] = set()
+    if user_fk_cols:
+        valid_user_ids = {str(uid) for uid in (await db.execute(select(models.User.id))).scalars().all()}
 
     for row in rows:
         row = {k: _coerce_value(model, k, v) for k, v in row.items() if k in allowed_cols}
         if not _row_belongs_to_org(cfg, row, org_id):
             continue
+        reassignments: list[tuple[str, Any]] = []
+        if user_fk_cols:
+            should_write, reassignments = _repair_missing_user_fks(cfg, row, current_user_id, valid_user_ids)
+            if not should_write:
+                continue
 
         pk_filter = and_(*[getattr(model, k) == row[k] for k in cfg.conflict_key])
         existing = (await db.execute(select(model).where(pk_filter))).scalar_one_or_none()
@@ -217,6 +283,21 @@ async def apply_rows(db: AsyncSession, table_name: str, org_id: uuid.UUID, rows:
                 if k not in cfg.conflict_key:
                     setattr(existing, k, v)
         written += 1
+
+        for col, old_value in reassignments:
+            await audit.log(
+                org_id=org_id,
+                actor_id=current_user_id,
+                action="sync.reassigned_missing_user",
+                entity_type=table_name,
+                entity_id=row["id"],
+                summary=(
+                    f"Sync reassigned {table_name}.{col} to you — the previous user "
+                    f"({old_value}) no longer exists on this side (likely removed "
+                    f"from the org without their assignments being handed off)."
+                ),
+                metadata={"column": col, "previous_user_id": str(old_value)},
+            )
 
     if table_name in ("invoices", "invoice_line_items") and written:
         await _recompute_touched_invoices(db, rows, table_name, org_id)

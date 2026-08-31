@@ -13,6 +13,7 @@ from app.models.matter_document import MatterDocument
 from app.models.task_document_link import TaskDocumentLink
 from app.schemas.document import DocumentResponse
 from app.schemas.task import (
+    BoardTaskResponse,
     OverdueTaskResponse,
     TaskCommentCreate,
     TaskCommentResponse,
@@ -151,6 +152,23 @@ async def get_overdue_tasks(
         "page_size": page_size,
         "pages": math.ceil(total / page_size) if total else 0,
     }
+
+
+# ─── Board (standalone, mounted at /tasks/board) ──────────────────────────────
+
+
+@router.get("/board", response_model=list[BoardTaskResponse])
+async def get_board_tasks(current_user: AuthUser, db: ScopedDB):
+    """
+    Every task across the org's non-archived matters, in one request —
+    what the kanban board renders. Exists specifically so the frontend
+    doesn't have to call GET /matters/{id}/tasks once per matter (that
+    fan-out opened one DB connection per matter simultaneously and could
+    exhaust the connection pool once an org had enough matters).
+    """
+    service = TaskService(db)
+    tasks = await service.get_board_tasks(org_id=current_user.org_id)
+    return [BoardTaskResponse.model_validate(t) for t in tasks]
 
 
 # ─── Comments ─────────────────────────────────────────────────────────────────

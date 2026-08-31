@@ -245,6 +245,47 @@ async def test_overdue_tasks(client: AsyncClient):
     assert "matter_reference_no" in body["items"][0]
 
 
+# ─── Board ────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_board_tasks_returns_all_tasks_with_matter_and_client_labels(client: AsyncClient):
+    """
+    Regression test for the kanban page's N+1 fan-out: it used to call
+    GET /matters/{id}/tasks once per matter via Promise.all, which opened
+    one DB connection per matter simultaneously and could exhaust the
+    connection pool for orgs with enough matters. /tasks/board replaces
+    that with one request.
+    """
+    token, _, matter_id = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    await client.post(f"/matters/{matter_id}/tasks", json=TASK_PAYLOAD, headers=headers)
+
+    resp = await client.get("/tasks/board", headers=headers)
+    assert resp.status_code == 200
+    items = resp.json()
+    assert len(items) == 1
+    task = items[0]
+    assert task["title"] == TASK_PAYLOAD["title"]
+    assert task["matter_id"] == matter_id
+    assert task["matter_title"] == "Test Matter"
+    assert task["client_name"] == "Task Client"
+
+
+@pytest.mark.asyncio
+async def test_board_tasks_excludes_archived_matters(client: AsyncClient):
+    token, _, matter_id = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    await client.post(f"/matters/{matter_id}/tasks", json=TASK_PAYLOAD, headers=headers)
+    await client.patch(f"/matters/{matter_id}/status", json={"status": "archived"}, headers=headers)
+
+    resp = await client.get("/tasks/board", headers=headers)
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
 @pytest.mark.asyncio
 async def test_completed_tasks_not_overdue(client: AsyncClient):
     token, _, matter_id = await setup(client)

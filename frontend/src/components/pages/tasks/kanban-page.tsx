@@ -65,7 +65,7 @@ import {
   createTask,
   deleteTask,
   deleteTaskComment,
-  listMatterTasks,
+  listBoardTasks,
   listOverdueTasks,
   listTaskComments,
   listTaskDocumentLinks,
@@ -1251,19 +1251,13 @@ export function KanbanPage() {
     if (silent) setIsRefreshing(true); else setIsLoading(true);
     setError(null);
     try {
-      const [matterRes, memberRes] = await Promise.all([
+      const [matterRes, memberRes, boardTasks] = await Promise.all([
         listMatters({ page_size: 100 }),
         listMembers(),
+        listBoardTasks(),
       ]);
       const activeMatters = matterRes.items.filter((m) => m.status !== 'archived');
-      const taskResponses = await Promise.all(
-        activeMatters.map((m) =>
-          listMatterTasks(m.id, { page_size: 100 }).then((r) => ({ matter: m, items: r.items }))
-        )
-      );
-      const merged: EnrichedTask[] = taskResponses.flatMap(({ matter, items }) =>
-        items.map((t) => ({ ...t, matter_title: matter.title, matter_reference_no: matter.reference_no, client_name: matter.client?.name }))
-      );
+      const merged: EnrichedTask[] = boardTasks;
       setMatters(activeMatters);
       setMembers(memberRes.filter((m) => m.is_active));
 

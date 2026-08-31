@@ -59,6 +59,16 @@ export interface OverdueTaskListResponse {
   pages: number;
 }
 
+// A task plus its parent matter/client labels — same shape as BackendTask
+// with the three fields the kanban board needs for card labels already
+// joined in server-side, so the board can render in one request instead
+// of fetching each matter's tasks separately.
+export interface BoardTask extends BackendTask {
+  matter_title: string;
+  matter_reference_no: string;
+  client_name: string;
+}
+
 // ── Comments ──────────────────────────────────────────────────────────────────
 
 export interface TaskComment {
@@ -118,6 +128,15 @@ export async function deleteTask(matterId: string, taskId: string) {
 
 export async function listOverdueTasks(params: { page?: number; page_size?: number } = {}) {
   return apiClient.get<OverdueTaskListResponse>('/tasks/overdue', params);
+}
+
+// Every task across the org's non-archived matters, in one request — what
+// the kanban board renders. Use this instead of calling listMatterTasks
+// once per matter: that fan-out opens one DB connection per matter
+// simultaneously and can exhaust the backend's connection pool once an
+// org has enough matters.
+export async function listBoardTasks() {
+  return apiClient.get<BoardTask[]>('/tasks/board');
 }
 
 // ── Comments ──────────────────────────────────────────────────────────────────

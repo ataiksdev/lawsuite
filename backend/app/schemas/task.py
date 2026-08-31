@@ -74,6 +74,30 @@ class OverdueTaskResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class BoardTaskResponse(BaseModel):
+    """A task plus its parent matter/client labels, for the kanban board."""
+
+    id: uuid.UUID
+    matter_id: uuid.UUID
+    organisation_id: uuid.UUID
+    assigned_to: uuid.UUID | None
+    created_by: uuid.UUID | None
+    title: str
+    notes: str | None
+    status: TaskStatus
+    priority: TaskPriority
+    due_date: date | None
+    is_deleted: bool
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    matter_title: str
+    matter_reference_no: str
+    client_name: str
+
+    model_config = {"from_attributes": True}
+
+
 # ─── Comments ────────────────────────────────────────────────────────────────
 
 

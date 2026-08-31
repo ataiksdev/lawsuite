@@ -8,7 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.matter import Matter
+from app.models.client import Client
+from app.models.matter import Matter, MatterStatus
 from app.models.task import Task, TaskStatus
 from app.models.task_comment import TaskComment
 from app.models.task_watcher import TaskWatcher
@@ -356,6 +357,54 @@ class TaskService:
             }
             for task, matter in rows
         ], total
+
+    # ── Board (all tasks across the org, for the kanban view) ─────────────────
+
+    async def get_board_tasks(self, org_id: uuid.UUID) -> list[dict]:
+        """
+        Every non-deleted task belonging to a non-archived matter, across
+        the whole org, in one query -- joined with its matter and client
+        for the board's card labels. Exists so the kanban page can make one
+        request instead of firing GET /matters/{id}/tasks once per matter:
+        that fan-out opened one DB connection per matter simultaneously and
+        blew through Supabase's pooler connection limit once an org had
+        more matters than the pool had slots for.
+        """
+        query = (
+            select(Task, Matter, Client)
+            .join(Matter, Matter.id == Task.matter_id)
+            .join(Client, Client.id == Matter.client_id)
+            .where(
+                Task.organisation_id == org_id,
+                Task.is_deleted == False,
+                Matter.status != MatterStatus.archived,
+            )
+            .order_by(Task.due_date.asc().nullslast(), Task.created_at.asc())
+        )
+        rows = (await self.db.execute(query)).all()
+
+        return [
+            {
+                "id": task.id,
+                "matter_id": task.matter_id,
+                "organisation_id": task.organisation_id,
+                "assigned_to": task.assigned_to,
+                "created_by": task.created_by,
+                "title": task.title,
+                "notes": task.notes,
+                "status": task.status,
+                "priority": task.priority,
+                "due_date": task.due_date,
+                "is_deleted": task.is_deleted,
+                "completed_at": task.completed_at,
+                "created_at": task.created_at,
+                "updated_at": task.updated_at,
+                "matter_title": matter.title,
+                "matter_reference_no": matter.reference_no,
+                "client_name": client.name,
+            }
+            for task, matter, client in rows
+        ]
 
     # ── Due soon ─────────────────────────────────────────────────────────────
 

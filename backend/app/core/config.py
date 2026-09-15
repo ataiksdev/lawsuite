@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
+    rate_limit_enabled: bool = True
+    stream_ticket_ttl_seconds: int = 30
 
     # Encryption (Fernet key for OAuth tokens at rest)
     encryption_key: str
@@ -81,10 +83,12 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_url: str = "http://localhost:8000"
     frontend_url: str = ""
+    # Dev-only default. Production MUST override this via the CORS_ORIGINS
+    # env var (see main.py's startup check) — set it to the real frontend
+    # origin(s), e.g. ["https://lawmate.com.ng"]. Add your own tunnel/LAN
+    # origins locally via .env rather than committing them here.
     cors_origins: List[str] = [
         "http://localhost:3000",
-        "192.168.18.5",
-        "https://sphinxian-shu-untraveled.ngrok-free.dev",
     ]
 
     # Platform admin — your own org's UUID (the SaaS operator)

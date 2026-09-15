@@ -3,13 +3,20 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.core.config import settings
+from app.core.rate_limit import limiter
+from slowapi import _rate_limit_exceeded_handler
 
 # ─── Auth Environment ────────────────────────────────────────────────────────
 # Allow non-HTTPS for OAuthlib (required for local Google OAuth flow)
 if settings.is_development:
     os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
+
+
+_DEV_CORS_ORIGINS = ["http://localhost:3000"]
 
 
 @asynccontextmanager
@@ -19,6 +26,13 @@ async def lifespan(app: FastAPI):
             "PAYSTACK_SECRET_KEY must be set in production — an empty key "
             "would make Paystack webhook signature verification forgeable."
         )
+    if settings.is_production and (
+        not settings.cors_origins or settings.cors_origins == _DEV_CORS_ORIGINS
+    ):
+        raise RuntimeError(
+            "CORS_ORIGINS must be set to the production frontend origin(s) — "
+            "it is currently empty or still the local-dev default."
+        )
     yield
 
 
@@ -27,8 +41,13 @@ app = FastAPI(
     version="0.1.0",
     docs_url="/docs" if settings.is_development else None,
     redoc_url="/redoc" if settings.is_development else None,
+    openapi_url="/openapi.json" if settings.is_development else None,
     lifespan=lifespan,
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

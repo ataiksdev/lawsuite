@@ -77,7 +77,7 @@ REGISTER = {
     "org_name": "Upload Wiring Firm",
     "full_name": "Ijeoma Nwachukwu",
     "email": "ijeoma@uploadwiring.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

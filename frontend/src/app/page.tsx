@@ -191,12 +191,15 @@ export default function Home() {
       if (tokensParam) {
         try {
           const decoded = JSON.parse(decodeBase64Url(tokensParam));
-          if (decoded.access_token && decoded.refresh_token) {
-            apiClient.setTokens(decoded.access_token, decoded.refresh_token);
+          // The refresh token never travels in the URL — GET /auth/google/callback
+          // sets it as an httpOnly cookie directly on this redirect. Only the
+          // short-lived access token is here.
+          if (decoded.access_token) {
+            apiClient.setAccessToken(decoded.access_token);
             // Clear the tokens from the URL then load auth
             window.history.replaceState(null, '', window.location.pathname + window.location.hash.split('?')[0]);
             const store = useAuthStore.getState();
-            store.loadFromStorage();
+            store.refreshAuth();
             // Force navigate to home after a small delay to ensure store update is reflected
             setTimeout(() => navigate('/'), 0);
             return;
@@ -206,10 +209,12 @@ export default function Home() {
         }
       }
 
-      const token = typeof window !== 'undefined'
-        ? localStorage.getItem('lawsuite_access_token')
-        : null;
-      if (token && !useAuthStore.getState().isAuthenticated) {
+      // No tokens in the URL — if this browser looks like it was logged in
+      // before (persisted by zustand under the 'lawsuite-auth' key), try to
+      // silently restore the session from the httpOnly refresh cookie. A
+      // fresh/logged-out visitor has isAuthenticated: false persisted, so
+      // this skips a wasted round-trip for them.
+      if (useAuthStore.getState().isAuthenticated) {
         useAuthStore.getState().loadFromStorage();
       }
     }

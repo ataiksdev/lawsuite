@@ -6,7 +6,7 @@ REGISTER = {
     "org_name": "Fee Arrangement Test Firm",
     "full_name": "Amaka Nwosu",
     "email": "amaka@feetest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -88,7 +88,7 @@ async def test_org_isolation(client: AsyncClient):
             "org_name": "Other Fee Firm",
             "full_name": "Tunde Bello",
             "email": "tunde@otherfeetest.ng",
-            "password": "TestPass123",
+            "password": "TestPass123!",
         },
     )
     token_b = reg_b.json()["tokens"]["access_token"]

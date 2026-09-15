@@ -220,6 +220,7 @@ class GoogleDriveService:
         Returns the channel metadata including id and resourceId.
         """
         channel_id = f"legalops-{org_id}-{secrets.token_hex(8)}"
+        channel_token = secrets.token_urlsafe(32)
         expiry_ms = int((datetime.now(timezone.utc) + timedelta(days=6, hours=23)).timestamp() * 1000)
 
         body = {
@@ -227,6 +228,10 @@ class GoogleDriveService:
             "type": "web_hook",
             "address": f"{settings.app_url}/webhooks/google-drive",
             "expiration": expiry_ms,
+            # Echoed back as X-Goog-Channel-Token on every notification —
+            # lets webhooks.py verify a call actually came from Google
+            # rather than a forged POST to a guessed channel_id.
+            "token": channel_token,
         }
 
         try:
@@ -238,6 +243,9 @@ class GoogleDriveService:
                 )
                 .execute()
             )
+            # Google's response doesn't echo the token back, so carry the
+            # one we generated alongside the channel metadata for the caller.
+            channel["token"] = channel_token
             return channel
         except HttpError as e:
             raise HTTPException(
@@ -262,13 +270,16 @@ class GoogleDriveService:
         org_id: uuid.UUID,
         channel_id: str,
         expires_at: datetime,
+        channel_token: str | None = None,
     ) -> None:
-        """Store the active webhook channel ID on the organisation record."""
+        """Store the active webhook channel ID (and its verification token) on the organisation record."""
         result = await self.db.execute(select(Organisation).where(Organisation.id == org_id))
         org = result.scalar_one_or_none()
         if org:
             org.drive_webhook_channel_id = channel_id
             org.drive_webhook_expires_at = expires_at
+            if channel_token is not None:
+                org.drive_webhook_token = channel_token
             await self.db.commit()
 
 

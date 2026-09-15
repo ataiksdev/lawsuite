@@ -42,7 +42,6 @@ interface CompleteSignupResponse {
   organisation: BackendAuthOrganisation;
   tokens: {
     access_token: string;
-    refresh_token: string;
     token_type: string;
     expires_in: number;
   };
@@ -87,8 +86,9 @@ export function OnboardingPage() {
         { skipAuth: true }
       );
 
-      // Store tokens and load into auth store
-      apiClient.setTokens(response.tokens.access_token, response.tokens.refresh_token);
+      // Store the access token and load into auth store — refresh token
+      // arrived as an httpOnly cookie on this same response.
+      apiClient.setAccessToken(response.tokens.access_token);
       await useAuthStore.getState().refreshAuth();
 
       toast.success(`Welcome to Lawmate! "${trimmed}" is all set.`, {

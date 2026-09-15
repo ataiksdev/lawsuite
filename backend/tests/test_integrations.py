@@ -11,7 +11,7 @@ REGISTER = {
     "org_name": "Integration Test Firm",
     "full_name": "Kemi Adewale",
     "email": "kemi@integrationtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

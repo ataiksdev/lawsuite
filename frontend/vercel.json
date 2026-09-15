@@ -4,6 +4,7 @@
   "outputDirectory": ".next",
   "installCommand": "npm ci",
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://lexopsbe.onrender.com/:path*" },
     { "source": "/((?!api/.*).*)", "destination": "/" }
   ],
   "headers": [
@@ -14,7 +15,9 @@
         { "key": "X-Frame-Options",         "value": "DENY" },
         { "key": "X-XSS-Protection",        "value": "1; mode=block" },
         { "key": "Referrer-Policy",         "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy",      "value": "camera=(), microphone=(), geolocation=()" }
+        { "key": "Permissions-Policy",      "value": "camera=(), microphone=(), geolocation=()" },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://js.paystack.co https://va.vercel-scripts.com; connect-src 'self' https://api.paystack.co https://vitals.vercel-insights.com https://va.vercel-scripts.com; frame-src https://checkout.paystack.com https://js.paystack.co; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" }
       ]
     },
     {

@@ -107,6 +107,10 @@ class Settings(BaseSettings):
         return self.app_env == "production"
 
     @property
+    def is_staging(self) -> bool:
+        return self.app_env == "staging"
+
+    @property
     def is_development(self) -> bool:
         return self.app_env == "development"
 

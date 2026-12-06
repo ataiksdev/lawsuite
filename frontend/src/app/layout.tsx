@@ -5,6 +5,7 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import { Analytics } from "@vercel/analytics/next";
 import { HighContrastEffect } from "@/components/shared/high-contrast-effect";
+import { EnvironmentBanner, isTestEnvironment } from "@/components/shared/environment-banner";
 
 const sourceSerif = Source_Serif_4({
   variable: "--font-serif",
@@ -23,6 +24,8 @@ export const metadata: Metadata = {
     description: "Streamline your legal practice with Lawmate. Built for modern high-performing law firms.",
     type: "website",
   },
+  // Keep staging and other test builds out of search engines.
+  ...(isTestEnvironment() ? { robots: { index: false, follow: false } } : {}),
 };
 
 export default function RootLayout({
@@ -40,6 +43,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <HighContrastEffect />
+          <EnvironmentBanner />
           {children}
           <Toaster position="top-right" richColors />
         </ThemeProvider>

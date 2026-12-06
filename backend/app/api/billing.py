@@ -12,8 +12,8 @@ router = APIRouter()
 
 
 class CheckoutRequest(BaseModel):
-    # "pro" = Professional, "firm" = Firm, "agency" = Chambers
-    plan: Literal["pro", "firm", "agency"]
+    # "solo" = Solo, "pro" = Professional, "firm" = Firm, "agency" = Chambers
+    plan: Literal["solo", "pro", "firm", "agency"]
     interval: Literal["monthly", "annually"] = "monthly"
 
 

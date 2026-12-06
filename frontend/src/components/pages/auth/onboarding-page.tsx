@@ -32,7 +32,7 @@ interface BackendAuthOrganisation {
   id: string;
   name: string;
   slug: string;
-  plan: 'free' | 'pro' | 'firm' | 'agency';
+  plan: 'free' | 'solo' | 'pro' | 'firm' | 'agency';
   is_active: boolean;
   created_at: string;
 }

@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     # are kept stable for existing data: "pro" is sold as Professional and
     # "agency" as Chambers. Amounts live in app/services/billing_service.py
     # and must equal the amount of the matching Paystack plan.
+    paystack_solo_plan_code: str = ""
+    paystack_solo_annual_plan_code: str = ""
     paystack_pro_plan_code: str = ""
     paystack_pro_annual_plan_code: str = ""
     paystack_firm_plan_code: str = ""

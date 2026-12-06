@@ -3,7 +3,7 @@
 // against what the backend actually charges (backend/tests/test_billing.py).
 import catalogue from './plans.json';
 
-export type PlanId = 'free' | 'pro' | 'firm' | 'agency';
+export type PlanId = 'free' | 'solo' | 'pro' | 'firm' | 'agency';
 export type PaidPlanId = Exclude<PlanId, 'free'>;
 export type BillingInterval = 'monthly' | 'annually';
 

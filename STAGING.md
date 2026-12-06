@@ -40,8 +40,8 @@ Backend (`lawmate-staging-api`):
 - `DATABASE_URL`, `DATABASE_URL_SYNC`: the staging Supabase project's pooler URLs
 - `JWT_SECRET`, `ENCRYPTION_KEY`: generated for staging only (never reuse production's)
 - `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`: Paystack test keys
-- `PAYSTACK_{PRO,FIRM,AGENCY}_PLAN_CODE` and `PAYSTACK_{PRO,FIRM,AGENCY}_ANNUAL_PLAN_CODE`:
-  codes of the six plans created in Paystack **test mode** (test-mode plan codes differ from live ones)
+- `PAYSTACK_{SOLO,PRO,FIRM,AGENCY}_PLAN_CODE` and `PAYSTACK_{SOLO,PRO,FIRM,AGENCY}_ANNUAL_PLAN_CODE`:
+  codes of the eight plans created in Paystack **test mode** (test-mode plan codes differ from live ones)
 - `APP_URL=https://lawmate-staging-api.onrender.com`
 - `FRONTEND_URL=https://staging.lawmate.com.ng`
 - `CORS_ORIGINS=["https://staging.lawmate.com.ng","https://lawmate-staging-web.onrender.com"]`

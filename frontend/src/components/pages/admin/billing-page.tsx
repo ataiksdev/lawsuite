@@ -52,6 +52,7 @@ import {
 const BADGE_CLASS: Record<string, string> = {
   free: 'bg-slate-100 text-slate-600 border-slate-200',
   trial: 'bg-purple-100 text-purple-700 border-purple-200',
+  solo: 'bg-teal-100 text-teal-700 border-teal-200',
   pro: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   firm: 'bg-sky-100 text-sky-700 border-sky-200',
   agency: 'bg-amber-100 text-amber-700 border-amber-200',
@@ -60,9 +61,10 @@ const BADGE_CLASS: Record<string, string> = {
 const PLAN_ORDER: Record<BillingPlan, number> = {
   free: 0,
   trial: 0,
-  pro: 1,
-  firm: 2,
-  agency: 3,
+  solo: 1,
+  pro: 2,
+  firm: 3,
+  agency: 4,
 };
 
 function formatDate(value: string | null | undefined) {
@@ -446,7 +448,7 @@ export function BillingPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
                   <p className="mb-1 text-xs text-slate-500">Organisation</p>
                   <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -559,7 +561,7 @@ export function BillingPage() {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
               {PLANS.map((plan) => (
                 <PlanCard
                   key={plan.id}

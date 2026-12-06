@@ -13,6 +13,8 @@ REGISTER = {
 
 
 PLAN_CODES = {
+    "paystack_solo_plan_code": "PLN_solo_monthly",
+    "paystack_solo_annual_plan_code": "PLN_solo_annual",
     "paystack_pro_plan_code": "PLN_pro_monthly",
     "paystack_pro_annual_plan_code": "PLN_pro_annual",
     "paystack_firm_plan_code": "PLN_firm_monthly",
@@ -731,7 +733,7 @@ def test_price_list_matches_frontend_catalogue():
         pytest.skip("frontend not checked out next to backend")
     catalogue = {p["id"]: p for p in json.loads(catalogue_path.read_text())["plans"]}
 
-    assert set(catalogue) == {"free", "pro", "firm", "agency"}
+    assert set(catalogue) == {"free", "solo", "pro", "firm", "agency"}
     for plan_id, entry in catalogue.items():
         backend = PLAN_FEATURES[plan_id]
         assert entry["name"] == backend["name"], plan_id
@@ -980,3 +982,15 @@ async def test_trial_ending_reminders_go_out_7_days_and_1_day_before(client: Asy
     assert sent.await_count == 1
     assert sent.await_args.kwargs["to"] == "seven@billingtest.ng"
     assert sent.await_args.kwargs["days_left"] == 7
+
+
+def test_solo_plan_is_one_seat_twenty_matters_with_professional_features():
+    from app.services.billing_service import PLAN_FEATURES, plan_code_for, plan_for_code, price_kobo
+
+    solo, pro = PLAN_FEATURES["solo"], PLAN_FEATURES["pro"]
+    assert (solo["max_seats"], solo["max_matters"]) == (1, 20)
+    assert price_kobo("solo", "monthly") == 500_000
+    assert price_kobo("solo", "annually") == 5_000_000
+    for feature in ("drive_integration", "reports", "mfa", "advanced_tasks", "api_access"):
+        assert solo[feature] == pro[feature], feature
+    assert plan_for_code(plan_code_for("solo", "annually")) == ("solo", "annually")

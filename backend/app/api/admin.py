@@ -76,7 +76,7 @@ PlatformAdmin = Annotated[CurrentUser, Depends(require_platform_admin)]
 
 
 class PlanOverrideRequest(BaseModel):
-    plan: Literal["free", "pro", "firm", "agency"]
+    plan: Literal["free", "solo", "pro", "firm", "agency"]
     reason: str | None = None
 
 
@@ -121,7 +121,7 @@ async def platform_stats(
     ).scalar_one()
 
     plan_counts = {}
-    for plan in ("free", "pro", "firm", "agency"):
+    for plan in ("free", "solo", "pro", "firm", "agency"):
         count = (
             await db.execute(
                 select(func.count())

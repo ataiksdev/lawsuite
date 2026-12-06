@@ -18,6 +18,8 @@ The following variables should be set in the Render dashboard for the `legalops-
 | `GOOGLE_SIGNIN_REDIRECT_URI` | Optional | Google Sign-in redirect URI: `https://<backend-url>/auth/google/callback` |
 | `PAYSTACK_SECRET_KEY` | Yes | Your Paystack Secret Key. |
 | `PAYSTACK_PUBLIC_KEY` | Yes | Your Paystack Public Key. |
+| `PAYSTACK_SOLO_PLAN_CODE` | For billing | Paystack plan code: Solo, monthly (₦5,000). |
+| `PAYSTACK_SOLO_ANNUAL_PLAN_CODE` | For billing | Solo, annually (₦50,000). |
 | `PAYSTACK_PRO_PLAN_CODE` | For billing | Paystack plan code: Professional, monthly (₦15,000). |
 | `PAYSTACK_PRO_ANNUAL_PLAN_CODE` | For billing | Professional, annually (₦150,000). |
 | `PAYSTACK_FIRM_PLAN_CODE` | For billing | Firm, monthly (₦40,000). |

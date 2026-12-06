@@ -1,7 +1,7 @@
 import apiClient from '../api-client';
 
-export type BillingPlan = 'free' | 'pro' | 'firm' | 'agency' | 'trial';
-export type PaidBillingPlan = 'pro' | 'firm' | 'agency';
+export type BillingPlan = 'free' | 'solo' | 'pro' | 'firm' | 'agency' | 'trial';
+export type PaidBillingPlan = 'solo' | 'pro' | 'firm' | 'agency';
 export type BillingInterval = 'monthly' | 'annually';
 
 // Feature flags — mirrors backend PLAN_FEATURES keys

@@ -25,13 +25,14 @@ from app.services.notification_service import NotificationService
 # tests/test_billing.py fails if the two drift apart.
 #
 # Internal keys are kept stable for existing data and webhooks:
+#   "solo"   is sold as Solo
 #   "pro"    is sold as Professional
 #   "firm"   is sold as Firm
 #   "agency" is sold as Chambers
 
 BillingInterval = Literal["monthly", "annually"]
-PaidPlan = Literal["pro", "firm", "agency"]
-PAID_PLANS: tuple[str, ...] = ("pro", "firm", "agency")
+PaidPlan = Literal["solo", "pro", "firm", "agency"]
+PAID_PLANS: tuple[str, ...] = ("solo", "pro", "firm", "agency")
 INTERVALS: tuple[str, ...] = ("monthly", "annually")
 
 PLAN_FEATURES = {
@@ -44,6 +45,19 @@ PLAN_FEATURES = {
         "max_seats": 1,
         "drive_integration": False,
         "reports": False,
+        "advanced_tasks": False,
+        "api_access": False,
+    },
+    "solo": {
+        "name": "Solo",
+        "plan_code": "",
+        "amount_kobo": 500_000,  # ₦5,000 / month
+        "prices_kobo": {"monthly": 500_000, "annually": 5_000_000},  # ₦50,000 / year
+        "max_matters": 20,
+        "max_seats": 1,
+        "drive_integration": True,
+        "reports": True,
+        "mfa": True,
         "advanced_tasks": False,
         "api_access": False,
     },
@@ -108,6 +122,8 @@ NON_FEATURE_KEYS = ("name", "plan_code", "amount_kobo", "prices_kobo", "plan_cod
 def plan_code_for(plan: str, interval: str) -> str:
     """The Paystack plan code configured for a paid plan and interval ("" if unset)."""
     codes = {
+        ("solo", "monthly"): settings.paystack_solo_plan_code,
+        ("solo", "annually"): settings.paystack_solo_annual_plan_code,
         ("pro", "monthly"): settings.paystack_pro_plan_code,
         ("pro", "annually"): settings.paystack_pro_annual_plan_code,
         ("firm", "monthly"): settings.paystack_firm_plan_code,

@@ -60,6 +60,10 @@ services:
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
+      - key: PAYSTACK_SOLO_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_SOLO_ANNUAL_PLAN_CODE
+        sync: false
       - key: PAYSTACK_PRO_PLAN_CODE
         sync: false
       - key: PAYSTACK_PRO_ANNUAL_PLAN_CODE

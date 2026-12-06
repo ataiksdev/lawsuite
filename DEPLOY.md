@@ -68,6 +68,8 @@ PAYSTACK_SECRET_KEY=sk_live_...
 PAYSTACK_PUBLIC_KEY=pk_live_...
 # One Paystack plan per paid tier and interval (no plan for Free).
 # Prices live in backend/app/services/billing_service.py PLAN_FEATURES.
+PAYSTACK_SOLO_PLAN_CODE=PLN_...          # Solo, monthly          ₦5,000
+PAYSTACK_SOLO_ANNUAL_PLAN_CODE=PLN_...   # Solo, annually         ₦50,000
 PAYSTACK_PRO_PLAN_CODE=PLN_...           # Professional, monthly  ₦15,000
 PAYSTACK_PRO_ANNUAL_PLAN_CODE=PLN_...    # Professional, annually ₦150,000
 PAYSTACK_FIRM_PLAN_CODE=PLN_...          # Firm, monthly          ₦40,000

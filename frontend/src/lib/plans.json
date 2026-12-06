@@ -1,5 +1,5 @@
 {
-  "_comment": "Display copy of the price list. Prices must equal backend/app/services/billing_service.py PLAN_FEATURES and the Paystack plans; backend/tests/test_billing.py fails if they drift. Plan ids are internal keys: pro = Professional, agency = Chambers.",
+  "_comment": "Display copy of the price list. Prices must equal backend/app/services/billing_service.py PLAN_FEATURES and the Paystack plans; backend/tests/test_billing.py fails if they drift. Plan ids are internal keys: solo = Solo, pro = Professional, agency = Chambers.",
   "plans": [
     {
       "id": "free",
@@ -9,7 +9,29 @@
       "annual_kobo": 0,
       "max_seats": 1,
       "max_matters": 5,
-      "highlights": ["1 seat", "Up to 5 active matters", "Tasks, calendar, notes and invoicing", "Two-factor authentication"]
+      "highlights": [
+        "1 seat",
+        "Up to 5 active matters",
+        "Tasks, calendar, notes and invoicing",
+        "Two-factor authentication"
+      ]
+    },
+    {
+      "id": "solo",
+      "name": "Solo",
+      "tagline": "For a lawyer practising alone who has outgrown Free.",
+      "monthly_kobo": 500000,
+      "annual_kobo": 5000000,
+      "max_seats": 1,
+      "max_matters": 20,
+      "popular": false,
+      "highlights": [
+        "1 seat",
+        "Up to 20 active matters",
+        "Google Drive and Docs integration",
+        "Activity reports",
+        "Everything in Free"
+      ]
     },
     {
       "id": "pro",
@@ -20,7 +42,13 @@
       "max_seats": 3,
       "max_matters": null,
       "popular": false,
-      "highlights": ["Up to 3 seats", "Unlimited active matters", "Google Drive and Docs integration", "Activity reports", "Everything in Free"]
+      "highlights": [
+        "Up to 3 seats",
+        "Unlimited active matters",
+        "Google Drive and Docs integration",
+        "Activity reports",
+        "Everything in Free"
+      ]
     },
     {
       "id": "firm",
@@ -31,7 +59,12 @@
       "max_seats": 10,
       "max_matters": null,
       "popular": true,
-      "highlights": ["Up to 10 seats", "Everything in Professional", "Advanced task management", "Priority support"]
+      "highlights": [
+        "Up to 10 seats",
+        "Everything in Professional",
+        "Advanced task management",
+        "Priority support"
+      ]
     },
     {
       "id": "agency",
@@ -42,7 +75,13 @@
       "max_seats": 25,
       "max_matters": null,
       "popular": false,
-      "highlights": ["Up to 25 seats", "Everything in Firm", "API access", "Onboarding call and data import help", "More than 25 seats? Contact us"]
+      "highlights": [
+        "Up to 25 seats",
+        "Everything in Firm",
+        "API access",
+        "Onboarding call and data import help",
+        "More than 25 seats? Contact us"
+      ]
     }
   ]
 }

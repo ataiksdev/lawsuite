@@ -12,7 +12,7 @@ export interface PlatformOrgSummary {
   id: string;
   name: string;
   slug: string;
-  plan: 'free' | 'pro' | 'firm' | 'agency';
+  plan: 'free' | 'solo' | 'pro' | 'firm' | 'agency';
   is_active: boolean;
   trial_active: boolean;
   trial_ends_at: string | null;
@@ -93,7 +93,7 @@ export async function getPlatformOrg(orgId: string) {
   return apiClient.get<PlatformOrgDetail>(`/admin/organisations/${orgId}`);
 }
 
-export async function overrideOrgPlan(orgId: string, plan: 'free' | 'pro' | 'firm' | 'agency', reason?: string) {
+export async function overrideOrgPlan(orgId: string, plan: 'free' | 'solo' | 'pro' | 'firm' | 'agency', reason?: string) {
   return apiClient.post<{ message: string; plan: string }>(`/admin/organisations/${orgId}/plan`, {
     plan,
     reason,

@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -5,6 +6,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+
+# App loggers (billing, webhooks) report at INFO; without this only warnings show.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 # ─── Auth Environment ────────────────────────────────────────────────────────
 # Allow non-HTTPS for OAuthlib (required for local Google OAuth flow)

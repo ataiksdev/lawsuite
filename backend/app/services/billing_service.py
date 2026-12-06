@@ -1,6 +1,7 @@
 # backend/app/services/billing_service.py
 import hashlib
 import hmac
+import logging
 import math
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,8 @@ from app.models.billing_transaction import BillingTransaction
 from app.models.organisation import Organisation
 from app.services import email_service
 from app.services.notification_service import NotificationService
+
+logger = logging.getLogger(__name__)
 
 # ── Plan catalogue ────────────────────────────────────────────────────────────
 #
@@ -564,7 +567,15 @@ class BillingService:
                 detail="Payment reference is not linked to a paid billing plan.",
             )
 
-        self._activate_plan(org, plan, interval or "monthly", _parse_paid_at(_read_value(data, "paid_at")))
+        interval = interval or "monthly"
+        paid_at = _parse_paid_at(_read_value(data, "paid_at")) or datetime.now(timezone.utc)
+        # Record the payment here too, so billing history doesn't depend on the
+        # webhook arriving first. The unique reference keeps it to one row.
+        await self._record_payment(
+            org.id, reference, plan, interval, _read_value(data, "amount") or price_kobo(plan, interval), paid_at
+        )
+        org = await self._get_org(org_id)
+        self._activate_plan(org, plan, interval, paid_at)
         if customer_code and not org.paystack_customer_code:
             org.paystack_customer_code = customer_code
         await self.db.commit()
@@ -585,6 +596,26 @@ class BillingService:
         }
 
     # ── Webhook event handlers ────────────────────────────────────────────
+
+    async def _record_payment(
+        self, org_id: uuid.UUID, reference: str, plan: str, interval: str, amount_kobo: int, paid_at: datetime
+    ) -> bool:
+        """Add a payment to the ledger. False if this reference is already recorded."""
+        self.db.add(BillingTransaction(
+            organisation_id=org_id,
+            paystack_reference=str(reference),
+            plan=plan,
+            billing_interval=interval,
+            amount_kobo=amount_kobo,
+            status="success",
+            paid_at=paid_at,
+        ))
+        try:
+            await self.db.commit()
+            return True
+        except IntegrityError:
+            await self.db.rollback()
+            return False
 
     async def handle_charge_success(self, event_data: dict) -> None:
         """
@@ -629,6 +660,10 @@ class BillingService:
             interval = interval or matched[1]
 
         if org is None or plan not in PAID_PLANS:
+            logger.info(
+                "charge.success %s ignored: org=%s plan=%s plan_code=%s",
+                reference, getattr(org, "id", None), plan, plan_code,
+            )
             return  # Not a Lawmate subscription charge — ignore
         interval = interval or org.billing_interval or "monthly"
 
@@ -636,20 +671,13 @@ class BillingService:
         org_id = org.id
         is_renewal = not org_id_str
 
-        self.db.add(BillingTransaction(
-            organisation_id=org_id,
-            paystack_reference=str(reference),
-            plan=plan,
-            billing_interval=interval,
-            amount_kobo=event_data.get("amount") or price_kobo(plan, interval),
-            status="success",
-            paid_at=paid_at,
-        ))
-        try:
-            await self.db.commit()
-        except IntegrityError:
-            await self.db.rollback()
-            return  # Already processed this exact charge — retried webhook delivery
+        recorded = await self._record_payment(
+            org_id, reference, plan, interval, event_data.get("amount") or price_kobo(plan, interval), paid_at
+        )
+        if not recorded:
+            logger.info("charge.success %s already recorded", reference)
+            return  # Already processed this exact charge — retried delivery or verified at checkout
+        logger.info("charge.success %s recorded: org=%s plan=%s/%s", reference, org_id, plan, interval)
 
         org = await self._get_org(org_id)
         self._activate_plan(org, plan, interval, paid_at)
@@ -675,6 +703,12 @@ class BillingService:
         org = await self._org_by_customer(event_data)
         if not org:
             return
+        # Paystack does not end the old subscription when a customer moves to
+        # another plan or interval: both would keep charging. Stop the old one.
+        old_code = org.paystack_subscription_code
+        old_token = org.paystack_subscription_email_token
+        if subscription_code and old_code and old_token and old_code != subscription_code:
+            await self._disable_paystack_subscription(old_code, old_token)
         matched = plan_for_code(plan_code)
         if matched:
             plan, interval = matched
@@ -688,6 +722,18 @@ class BillingService:
         if email_token:
             org.paystack_subscription_email_token = email_token
         await self.db.commit()
+
+    async def _disable_paystack_subscription(self, code: str, token: str) -> None:
+        """Disable a superseded subscription. Logged, never raised: a webhook must not fail on it."""
+        from pypaystack2 import AsyncPaystackClient
+
+        try:
+            client = AsyncPaystackClient(secret_key=settings.paystack_secret_key)
+            response = await client.subscriptions.disable(code=code, token=token)
+            if not response.status:
+                logger.error("Paystack refused to disable superseded subscription %s: %s", code, response.message)
+        except Exception:
+            logger.exception("Could not disable superseded subscription %s", code)
 
     def _end_paid_access(self, org: Organisation, reason: str) -> datetime | None:
         """
@@ -713,8 +759,8 @@ class BillingService:
         The firm keeps the plan until the end of the period it paid for (or
         a failed renewal's grace period), then falls to Free.
 
-        Switching plans (e.g. pro -> agency) disables the old subscription
-        while creating a new one, and Paystack doesn't guarantee delivery
+        Switching plans (e.g. pro -> agency) creates a new subscription and
+        handle_subscription_create disables the old one; Paystack doesn't guarantee delivery
         order between the two webhooks. If we have a stored subscription
         code for this org and it doesn't match the one being disabled, this
         event is for a subscription that's already been superseded — skip

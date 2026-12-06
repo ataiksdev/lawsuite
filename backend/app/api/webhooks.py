@@ -1,11 +1,14 @@
 # backend/app/api/webhooks.py
 import json
+import logging
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal, _reset_rls_bypass
 from app.models.organisation import Organisation
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -133,6 +136,7 @@ async def _handle_paystack_event(event_type: str, event_data: dict) -> None:
     """
     from app.services.billing_service import BillingService
 
+    logger.info("Paystack webhook received: %s", event_type)
     async with AsyncSessionLocal() as db:
         await _reset_rls_bypass(db)
         service = BillingService(db)

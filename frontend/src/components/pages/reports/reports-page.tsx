@@ -1,7 +1,7 @@
 // ============================================================================
 // Lawmate - Reports Page
 // Wired to real backend: POST /reports/generate + GET /reports/history
-// Feature-gated: requires reports feature (Pro/Agency/trial)
+// Feature-gated: requires reports feature (any paid plan or trial)
 // ============================================================================
 
 'use client';
@@ -176,7 +176,7 @@ function ReportsGate() {
       <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800">
         <Lock className="h-8 w-8 text-slate-400" />
       </div>
-      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Reports require Pro or Agency</h2>
+      <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Reports need a paid plan</h2>
       <p className="mt-1 max-w-sm text-sm text-slate-500 dark:text-slate-400">
         Upgrade your plan to generate activity reports, export to Google Docs, and receive scheduled email digests.
       </p>

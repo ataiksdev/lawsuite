@@ -389,3 +389,75 @@ async def _send_weekly_digest_emails() -> None:
                         pass
             except Exception:
                 pass  # One org's failure shouldn't block the others
+
+
+# ─── Trial ending reminders ───────────────────────────────────────────────────
+
+TRIAL_REMINDER_DAYS = (7, 1)
+
+
+@celery_app.task(name="tasks.send_trial_ending_emails")
+def send_trial_ending_emails() -> None:
+    """Scheduled task (Celery beat) — daily, emails admins of firms whose trial ends in 7 or 1 days."""
+    asyncio.run(_send_trial_ending_emails())
+
+
+async def _send_trial_ending_emails(now=None) -> int:
+    """Returns the number of organisations reminded (for tests)."""
+    import math
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.core.database import worker_session
+    from app.models.organisation import Organisation
+    from app.services import email_service
+    from app.services.billing_service import _date_label, _email_org_admins
+    from app.services.notification_service import NotificationService
+
+    now = now or datetime.now(timezone.utc)
+    reminded = 0
+    async with worker_session() as db:
+        orgs = (
+            await db.execute(
+                select(Organisation).where(
+                    Organisation.is_active == True,  # noqa: E712
+                    Organisation.trial_used == False,  # noqa: E712
+                    Organisation.trial_ends_at.is_not(None),
+                    Organisation.trial_ends_at > now,
+                )
+            )
+        ).scalars().all()
+
+        for org in orgs:
+            try:
+                ends = org.trial_ends_at if org.trial_ends_at.tzinfo else org.trial_ends_at.replace(tzinfo=timezone.utc)
+                days_left = math.ceil((ends - now).total_seconds() / 86400)
+                if days_left not in TRIAL_REMINDER_DAYS:
+                    continue
+                label = _date_label(ends)
+                await NotificationService(db).fan_out_to_org_admins(
+                    org_id=org.id,
+                    actor_id=__import__("uuid").UUID(int=0),
+                    type="warning",
+                    title=f"Your free trial ends in {days_left} day{'s' if days_left != 1 else ''}",
+                    message=f"Choose a plan before {label} to keep your team and unlimited matters.",
+                    link="/admin/billing",
+                )
+                await _email_org_admins(
+                    db,
+                    org,
+                    lambda admin, org=org, days_left=days_left, label=label: email_service.send_trial_ending_email(
+                        to=admin.email,
+                        name=admin.full_name,
+                        org_name=org.name,
+                        days_left=days_left,
+                        trial_ends=label,
+                        billing_url=f"{settings.frontend_url}/#/admin/billing",
+                    ),
+                )
+                reminded += 1
+            except Exception as exc:
+                print(f"[TRIAL REMINDER ERROR] org {org.id}: {exc}")  # one org never blocks the rest
+    return reminded

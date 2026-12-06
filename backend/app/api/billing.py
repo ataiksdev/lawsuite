@@ -12,7 +12,9 @@ router = APIRouter()
 
 
 class CheckoutRequest(BaseModel):
-    plan: Literal["pro", "agency"]
+    # "pro" = Professional, "firm" = Firm, "agency" = Chambers
+    plan: Literal["pro", "firm", "agency"]
+    interval: Literal["monthly", "annually"] = "monthly"
 
 
 @router.post("/checkout", response_model=dict)
@@ -60,6 +62,7 @@ async def create_checkout(
         plan=payload.plan,
         callback_url=callback_url,
         user_email=user.email,
+        interval=payload.interval,
     )
 
     return result
@@ -102,8 +105,9 @@ async def billing_history(current_user: AuthUser, db: DB):
 @router.post("/cancel", response_model=dict)
 async def cancel_subscription(current_user: AdminUser, db: DB):
     """
-    Cancel the current organisation's active Paystack subscription and
-    downgrade to Free. Admin only. The customer never leaves the app.
+    Cancel the current organisation's active Paystack subscription. The
+    firm keeps its plan until the end of the period already paid for, then
+    moves to Free. Admin only. The customer never leaves the app.
     """
     service = BillingService(db)
     return await service.cancel_subscription(current_user.org_id)

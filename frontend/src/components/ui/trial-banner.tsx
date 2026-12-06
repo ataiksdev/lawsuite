@@ -43,7 +43,7 @@ export function TrialBanner() {
             <>
               Your free trial ends in{' '}
               <strong>{daysLeft} {daysLeft === 1 ? 'day' : 'days'}</strong>.
-              You have full access to all Pro features until then.
+              You have full access to the paid features until then.
             </>
           )}
         </span>

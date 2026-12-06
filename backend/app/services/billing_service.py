@@ -1,56 +1,88 @@
 # backend/app/services/billing_service.py
-import uuid
-import hmac
 import hashlib
+import hmac
 import math
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
-from sqlalchemy.ext.asyncio import AsyncSession
+
+from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from fastapi import HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.billing_transaction import BillingTransaction
 from app.models.organisation import Organisation
+from app.services import email_service
 from app.services.notification_service import NotificationService
 
+# ── Plan catalogue ────────────────────────────────────────────────────────────
+#
+# The single source of truth for what each plan costs and allows. Amounts are
+# in kobo (NGN x 100) and MUST equal the amount of the matching Paystack plan.
+# frontend/src/lib/plans.json mirrors the display side of this catalogue, and
+# tests/test_billing.py fails if the two drift apart.
+#
+# Internal keys are kept stable for existing data and webhooks:
+#   "pro"    is sold as Professional
+#   "firm"   is sold as Firm
+#   "agency" is sold as Chambers
 
-# Plan definitions — amounts in Kobo (NGN × 100)
+BillingInterval = Literal["monthly", "annually"]
+PaidPlan = Literal["pro", "firm", "agency"]
+PAID_PLANS: tuple[str, ...] = ("pro", "firm", "agency")
+INTERVALS: tuple[str, ...] = ("monthly", "annually")
+
 PLAN_FEATURES = {
     "free": {
         "name": "Free",
-        "plan_code": settings.paystack_free_plan_code,
+        "plan_code": "",
         "amount_kobo": 0,
+        "prices_kobo": {"monthly": 0, "annually": 0},
         "max_matters": 5,
         "max_seats": 1,
         "drive_integration": False,
         "reports": False,
-        # "mfa": True,              # MFA always available for security
         "advanced_tasks": False,
         "api_access": False,
     },
     "pro": {
-        "name": "Pro",
-        "plan_code": settings.paystack_pro_plan_code,
-        "amount_kobo": 500_000,   # ₦5,000/month
-        "max_matters": None,         # unlimited
-        "max_seats": 5,
+        "name": "Professional",
+        "plan_code": "",
+        "amount_kobo": 1_500_000,  # ₦15,000 / month
+        "prices_kobo": {"monthly": 1_500_000, "annually": 15_000_000},  # ₦150,000 / year
+        "max_matters": None,
+        "max_seats": 3,
         "drive_integration": True,
         "reports": True,
-        "mfa": True,              # MFA always available for security
+        "mfa": True,
         "advanced_tasks": False,
         "api_access": False,
     },
-    "agency": {
-        "name": "Agency",
-        "plan_code": settings.paystack_agency_plan_code,
-        "amount_kobo": 2_000_000,   # ₦20,000/month
+    "firm": {
+        "name": "Firm",
+        "plan_code": "",
+        "amount_kobo": 4_000_000,  # ₦40,000 / month
+        "prices_kobo": {"monthly": 4_000_000, "annually": 40_000_000},  # ₦400,000 / year
         "max_matters": None,
-        "max_seats": None,           # unlimited
+        "max_seats": 10,
         "drive_integration": True,
         "reports": True,
-        "mfa": True,              # MFA always available for security
+        "mfa": True,
+        "advanced_tasks": True,
+        "api_access": False,
+    },
+    "agency": {
+        "name": "Chambers",
+        "plan_code": "",
+        "amount_kobo": 7_500_000,  # ₦75,000 / month
+        "prices_kobo": {"monthly": 7_500_000, "annually": 75_000_000},  # ₦750,000 / year
+        "max_matters": None,
+        "max_seats": 25,
+        "drive_integration": True,
+        "reports": True,
+        "mfa": True,
         "advanced_tasks": True,
         "api_access": True,
     },
@@ -58,7 +90,8 @@ PLAN_FEATURES = {
         "name": "Free Trial",
         "plan_code": "",
         "amount_kobo": 0,
-        "max_matters": None,        # full access during trial
+        "prices_kobo": {"monthly": 0, "annually": 0},
+        "max_matters": None,  # full access during trial
         "max_seats": 5,
         "drive_integration": True,
         "reports": True,
@@ -66,14 +99,62 @@ PLAN_FEATURES = {
         "advanced_tasks": True,
         "api_access": False,
     },
-
 }
 
+# Keys that describe pricing rather than features; stripped from feature dicts.
+NON_FEATURE_KEYS = ("name", "plan_code", "amount_kobo", "prices_kobo", "plan_codes")
+
+
+def plan_code_for(plan: str, interval: str) -> str:
+    """The Paystack plan code configured for a paid plan and interval ("" if unset)."""
+    codes = {
+        ("pro", "monthly"): settings.paystack_pro_plan_code,
+        ("pro", "annually"): settings.paystack_pro_annual_plan_code,
+        ("firm", "monthly"): settings.paystack_firm_plan_code,
+        ("firm", "annually"): settings.paystack_firm_annual_plan_code,
+        ("agency", "monthly"): settings.paystack_agency_plan_code,
+        ("agency", "annually"): settings.paystack_agency_annual_plan_code,
+    }
+    return codes.get((plan, interval), "") or ""
+
+
+def plan_for_code(plan_code: str | None) -> tuple[str, str] | None:
+    """Map a Paystack plan code back to (plan, interval), or None if unknown."""
+    if not plan_code:
+        return None
+    for plan in PAID_PLANS:
+        for interval in INTERVALS:
+            if plan_code_for(plan, interval) == plan_code:
+                return plan, interval
+    return None
+
+
+def price_kobo(plan: str, interval: str) -> int:
+    return PLAN_FEATURES[plan]["prices_kobo"][interval]
+
+
+def period_end_after(start: datetime, interval: str | None) -> datetime:
+    """End of a billing period that starts at `start`."""
+    if interval == "annually":
+        try:
+            return start.replace(year=start.year + 1)
+        except ValueError:  # 29 Feb
+            return start.replace(year=start.year + 1, day=28)
+    month = start.month + 1
+    year = start.year + (1 if month > 12 else 0)
+    month = 1 if month > 12 else month
+    day = start.day
+    while True:
+        try:
+            return start.replace(year=year, month=month, day=day)
+        except ValueError:
+            day -= 1
+
+
 def _load_plan_codes() -> None:
-    """Inject Paystack plan codes from settings at startup."""
-    PLAN_FEATURES["free"]["plan_code"] = settings.paystack_free_plan_code
-    PLAN_FEATURES["pro"]["plan_code"] = settings.paystack_pro_plan_code
-    PLAN_FEATURES["agency"]["plan_code"] = settings.paystack_agency_plan_code
+    """Expose the monthly plan code on each paid plan for older callers."""
+    for plan in PAID_PLANS:
+        PLAN_FEATURES[plan]["plan_code"] = plan_code_for(plan, "monthly")
 
 
 _load_plan_codes()
@@ -101,6 +182,18 @@ def verify_paystack_signature(payload: bytes, signature: str) -> bool:
 
 # ── Effective plan resolution ─────────────────────────────────────────────────
 
+def _aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def plan_has_expired(org: Organisation, now: datetime | None = None) -> bool:
+    now = now or datetime.now(timezone.utc)
+    expires = _aware(org.plan_expires_at)
+    return bool(expires and expires <= now and org.plan != "free")
+
+
 def get_effective_plan(org: Organisation) -> tuple[str, dict]:
     """
     Determine what plan features the org actually gets right now.
@@ -122,6 +215,9 @@ def get_effective_plan(org: Organisation) -> tuple[str, dict]:
         and not org.trial_used
     ):
         plan_name = "trial"
+    elif plan_has_expired(org, now):
+        # Cancelled, or a failed renewal's grace period has run out
+        plan_name = "free"
     else:
         plan_name = org.plan
 
@@ -163,6 +259,63 @@ def _split_full_name(name: str) -> tuple[str | None, str | None]:
     if len(parts) == 1:
         return parts[0], None
     return parts[0], " ".join(parts[1:])
+
+
+def _metadata_dict(source: Any) -> dict:
+    """Paystack sends metadata as a dict, a JSON string, or not at all."""
+    if isinstance(source, dict):
+        return source
+    if isinstance(source, str) and source:
+        import json
+
+        try:
+            value = json.loads(source)
+        except ValueError:
+            return {}
+        return value if isinstance(value, dict) else {}
+    return {}
+
+
+def _parse_paid_at(raw: Any) -> datetime | None:
+    if isinstance(raw, datetime):
+        return _aware(raw)
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        return _aware(datetime.fromisoformat(raw.replace("Z", "+00:00")))
+    except ValueError:
+        return None
+
+
+def _plan_label(org: Organisation) -> str:
+    effective, _ = get_effective_plan(org)
+    return PLAN_FEATURES.get(effective, PLAN_FEATURES["free"])["name"]
+
+
+def _date_label(value: datetime) -> str:
+    return f"{value.day} {value.strftime('%B %Y')}"
+
+
+async def _email_org_admins(db: AsyncSession, org: Organisation, send) -> None:
+    """Email every admin of an org; one failed send never blocks the rest."""
+    from app.models.user import OrganisationMember, User, UserRole
+
+    admins = (
+        await db.execute(
+            select(User)
+            .join(OrganisationMember, OrganisationMember.user_id == User.id)
+            .where(
+                OrganisationMember.organisation_id == org.id,
+                OrganisationMember.role == UserRole.admin,
+                User.is_active == True,  # noqa: E712
+            )
+        )
+    ).scalars().all()
+    for admin in admins:
+        try:
+            await send(admin)
+        except Exception as exc:  # pragma: no cover - logged, never raised
+            print(f"[BILLING EMAIL ERROR] {exc}")
 
 class BillingService:
 
@@ -226,9 +379,10 @@ class BillingService:
     async def initialize_subscription(
         self,
         org_id: uuid.UUID,
-        plan: Literal["pro", "agency"],
+        plan: str,
         callback_url: str,
         user_email: str,
+        interval: str = "monthly",
     ) -> dict:
         """
         Initialise a Paystack subscription for an organisation.
@@ -238,28 +392,39 @@ class BillingService:
         After payment Paystack calls our webhook and we activate the plan.
         """
         from pypaystack2 import AsyncPaystackClient
-        if plan not in PLAN_FEATURES or plan in ("free", "trial"):
+
+        if plan not in PAID_PLANS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid plan: {plan}. Choose 'pro' or 'agency'.",
+                detail=f"Invalid plan: {plan}. Choose one of: {', '.join(PAID_PLANS)}.",
+            )
+        if interval not in INTERVALS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid billing interval: {interval}. Choose 'monthly' or 'annually'.",
             )
 
-        plan_config = PLAN_FEATURES[plan]
-        if not plan_config["plan_code"]:
+        plan_code = plan_code_for(plan, interval)
+        if not plan_code:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Billing plan not configured. Contact support.",
+                detail=(
+                    f"{PLAN_FEATURES[plan]['name']} ({interval}) billing is not set up yet. "
+                    "Please contact support."
+                ),
             )
 
+        amount_kobo = price_kobo(plan, interval)
         client = AsyncPaystackClient(secret_key=settings.paystack_secret_key)
         response = await client.transactions.initialize(
-            amount=plan_config["amount_kobo"],
+            amount=amount_kobo,
             email=user_email,
-            plan=plan_config["plan_code"],
+            plan=plan_code,
             callback_url=callback_url,
             metadata={
                 "org_id": str(org_id),
                 "plan": plan,
+                "interval": interval,
                 "cancel_action": f"{settings.frontend_url}/#/admin/billing?paystack=cancelled",
             },
         )
@@ -274,8 +439,45 @@ class BillingService:
             "authorization_url": response.data.authorization_url,
             "reference": response.data.reference,
             "access_code": response.data.access_code,
-            "amount_kobo": plan_config["amount_kobo"],
+            "amount_kobo": amount_kobo,
+            "interval": interval,
         }
+
+    def _activate_plan(
+        self,
+        org: Organisation,
+        plan: str,
+        interval: str | None,
+        paid_at: datetime | None = None,
+    ) -> None:
+        """Put an org on a paid plan after a successful charge."""
+        org.plan = plan
+        org.trial_used = True
+        if interval:
+            org.billing_interval = interval
+        org.plan_expires_at = None
+        org.plan_expiry_reason = None
+        if paid_at is not None:
+            org.current_period_end = period_end_after(paid_at, interval or org.billing_interval)
+
+    def _downgrade_to_free(self, org: Organisation) -> None:
+        org.plan = "free"
+        org.billing_interval = None
+        org.plan_expires_at = None
+        org.plan_expiry_reason = None
+        org.paystack_subscription_code = None
+        org.paystack_subscription_email_token = None
+
+    async def _org_by_customer(self, event_data: dict) -> Organisation | None:
+        customer = event_data.get("customer") or {}
+        customer_code = customer.get("customer_code") if isinstance(customer, dict) else None
+        if not customer_code:
+            return None
+        return (
+            await self.db.execute(
+                select(Organisation).where(Organisation.paystack_customer_code == customer_code)
+            )
+        ).scalar_one_or_none()
 
     async def verify_transaction(self, org_id: uuid.UUID, reference: str) -> dict:
         """
@@ -303,37 +505,35 @@ class BillingService:
                 detail="Payment has not been completed yet.",
             )
 
-        metadata_source = _read_value(data, "metadata")
-        if isinstance(metadata_source, str):
-            import json
-            try: metadata = json.loads(metadata_source)
-            except: metadata = {}
-        elif isinstance(metadata_source, dict): metadata = metadata_source
-        else: metadata = {}
-
+        metadata = _metadata_dict(_read_value(data, "metadata"))
         metadata_org_id = metadata.get("org_id")
         plan = metadata.get("plan")
+        interval = metadata.get("interval")
 
         # Fallback: detect plan from plan_code if missing from metadata
         plan_ref = _read_value(data, "plan")
-        found_plan_code = plan_ref.get("plan_code") if isinstance(plan_ref, dict) else (plan_ref if isinstance(plan_ref, str) else None)
+        found_plan_code = (
+            plan_ref.get("plan_code") if isinstance(plan_ref, dict)
+            else (plan_ref if isinstance(plan_ref, str) else None)
+        )
+        if found_plan_code:
+            matched = plan_for_code(found_plan_code)
+            if matched:
+                plan = plan or matched[0]
+                interval = interval or matched[1]
 
-        if not plan and found_plan_code:
-            for p_name, p_config in PLAN_FEATURES.items():
-                if p_config.get("plan_code") == found_plan_code:
-                    plan = p_name
-                    break
-        
-        # Ultimate fallback: Detect plan by matching the amount paid against our PLAN_FEATURES config
+        # Ultimate fallback: match the amount paid against the price list
         if not plan:
             amount_paid = _read_value(data, "amount")
             if amount_paid:
-                for p_name, p_config in PLAN_FEATURES.items():
-                    # Match paid plans by amount (excluding trial/free which are 0)
-                    if p_config.get("amount_kobo") == amount_paid and p_config.get("amount_kobo", 0) > 0:
-                        plan = p_name
+                for p_name in PAID_PLANS:
+                    for p_interval in INTERVALS:
+                        if price_kobo(p_name, p_interval) == amount_paid:
+                            plan, interval = p_name, p_interval
+                            break
+                    if plan:
                         break
-        
+
         customer_code = _read_value(data, "customer", "customer_code")
 
         if metadata_org_id and metadata_org_id != str(org_id):
@@ -342,14 +542,13 @@ class BillingService:
                 detail="This payment reference belongs to a different organisation.",
             )
 
-        if plan not in ("pro", "agency"):
+        if plan not in PAID_PLANS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Payment reference is not linked to a paid billing plan.",
             )
 
-        org.plan = plan
-        org.trial_used = True
+        self._activate_plan(org, plan, interval or "monthly", _parse_paid_at(_read_value(data, "paid_at")))
         if customer_code and not org.paystack_customer_code:
             org.paystack_customer_code = customer_code
         await self.db.commit()
@@ -357,7 +556,7 @@ class BillingService:
 
         await self.notifications.fan_out_to_org_admins(
             org_id=org_id, actor_id=uuid.UUID(int=0), type="success",
-            title=f"Plan upgraded to {plan.capitalize()}",
+            title=f"Plan upgraded to {PLAN_FEATURES[plan]['name']}",
             message="Your organisation's subscription is now active.", link="/admin/billing",
         )
 
@@ -373,9 +572,14 @@ class BillingService:
 
     async def handle_charge_success(self, event_data: dict) -> None:
         """
-        charge.success — payment completed.
-        Records the transaction in our own ledger (so the app can show
-        subscription history without Paystack) and activates the plan.
+        charge.success — a payment completed: the first checkout charge, or a
+        subscription renewal.
+
+        The first charge carries our checkout metadata (org_id, plan,
+        interval). Renewal charges are created by Paystack and carry none, so
+        they are matched by customer code and plan code instead. Either way
+        the charge is recorded in our own ledger and the plan's paid period
+        is extended.
 
         Paystack retries webhook delivery, and retries can race each other,
         so this relies on the unique constraint on
@@ -383,35 +587,45 @@ class BillingService:
         already recorded raises IntegrityError, which we treat as "already
         processed" rather than repeating the plan update and notification.
         """
-        metadata = event_data.get("metadata", {})
-        org_id_str = metadata.get("org_id")
-        plan = metadata.get("plan")
+        metadata = _metadata_dict(event_data.get("metadata"))
         reference = event_data.get("reference")
+        if reference is None:
+            return
 
-        if not org_id_str or not plan or reference is None:
+        org: Organisation | None = None
+        plan = metadata.get("plan")
+        interval = metadata.get("interval")
+        org_id_str = metadata.get("org_id")
+
+        if org_id_str:
+            try:
+                org = await self._get_org(uuid.UUID(org_id_str))
+            except (ValueError, HTTPException):
+                return
+        else:
+            org = await self._org_by_customer(event_data)
+
+        plan_ref = event_data.get("plan")
+        plan_code = plan_ref.get("plan_code") if isinstance(plan_ref, dict) else plan_ref
+        matched = plan_for_code(plan_code) if isinstance(plan_code, str) else None
+        if matched:
+            plan = plan or matched[0]
+            interval = interval or matched[1]
+
+        if org is None or plan not in PAID_PLANS:
             return  # Not a Lawmate subscription charge — ignore
-        try:
-            org_id = uuid.UUID(org_id_str)
-        except ValueError:
-            return
+        interval = interval or org.billing_interval or "monthly"
 
-        if plan not in PLAN_FEATURES:
-            return
-
-        paid_at_raw = event_data.get("paid_at")
-        try:
-            paid_at = (
-                datetime.fromisoformat(paid_at_raw.replace("Z", "+00:00"))
-                if paid_at_raw else datetime.now(timezone.utc)
-            )
-        except ValueError:
-            paid_at = datetime.now(timezone.utc)
+        paid_at = _parse_paid_at(event_data.get("paid_at")) or datetime.now(timezone.utc)
+        org_id = org.id
+        is_renewal = not org_id_str
 
         self.db.add(BillingTransaction(
             organisation_id=org_id,
             paystack_reference=str(reference),
             plan=plan,
-            amount_kobo=event_data.get("amount") or PLAN_FEATURES[plan]["amount_kobo"],
+            billing_interval=interval,
+            amount_kobo=event_data.get("amount") or price_kobo(plan, interval),
             status="success",
             paid_at=paid_at,
         ))
@@ -422,13 +636,15 @@ class BillingService:
             return  # Already processed this exact charge — retried webhook delivery
 
         org = await self._get_org(org_id)
-        org.plan = plan
-        org.trial_used = True
+        self._activate_plan(org, plan, interval, paid_at)
         await self.db.commit()
         await self.notifications.fan_out_to_org_admins(
             org_id=org_id, actor_id=uuid.UUID(int=0), type="success",
-            title=f"Plan upgraded to {plan.capitalize()}",
-            message="Your organisation's subscription is now active.", link="/admin/billing",
+            title=(
+                f"{PLAN_FEATURES[plan]['name']} plan renewed" if is_renewal
+                else f"Plan upgraded to {PLAN_FEATURES[plan]['name']}"
+            ),
+            message="Thank you — your payment was received.", link="/admin/billing",
         )
 
     async def handle_subscription_create(self, event_data: dict) -> None:
@@ -437,36 +653,49 @@ class BillingService:
         Stores the subscription code so a later subscription.disable event
         can be checked against it — see handle_subscription_disable.
         """
-        customer = event_data.get("customer", {})
-        customer_code = customer.get("customer_code")
-        plan_code = event_data.get("plan", {}).get("plan_code")
+        plan_code = (event_data.get("plan") or {}).get("plan_code")
         subscription_code = event_data.get("subscription_code")
         email_token = event_data.get("email_token")
-        if not customer_code:
-            return
-        org = (await self.db.execute(
-            select(Organisation).where(
-                Organisation.paystack_customer_code == customer_code
-            )
-        )).scalar_one_or_none()
+        org = await self._org_by_customer(event_data)
         if not org:
             return
-        for plan_name, plan_config in PLAN_FEATURES.items():
-            if plan_config["plan_code"] == plan_code:
-                org.plan = plan_name
-                org.trial_used = True
-                break
+        matched = plan_for_code(plan_code)
+        if matched:
+            plan, interval = matched
+            org.plan = plan
+            org.billing_interval = interval
+            org.trial_used = True
+            org.plan_expires_at = None
+            org.plan_expiry_reason = None
         if subscription_code:
             org.paystack_subscription_code = subscription_code
         if email_token:
             org.paystack_subscription_email_token = email_token
         await self.db.commit()
 
+    def _end_paid_access(self, org: Organisation, reason: str) -> datetime | None:
+        """
+        Stop the paid plan at the end of the period already paid for, or now
+        if nothing is left of it. Returns when access ends (None = now).
+        """
+        now = datetime.now(timezone.utc)
+        period_end = _aware(org.current_period_end)
+        existing = _aware(org.plan_expires_at)
+        end = max([d for d in (period_end, existing) if d is not None], default=None)
+        org.paystack_subscription_code = None
+        org.paystack_subscription_email_token = None
+        if end is None or end <= now:
+            self._downgrade_to_free(org)
+            return None
+        org.plan_expires_at = end
+        org.plan_expiry_reason = org.plan_expiry_reason or reason
+        return end
 
     async def handle_subscription_disable(self, event_data: dict) -> None:
         """
-        subscription.disable — subscription cancelled or payment failed.
-        Downgrades the organisation to free plan.
+        subscription.disable — subscription cancelled or ended.
+        The firm keeps the plan until the end of the period it paid for (or
+        a failed renewal's grace period), then falls to Free.
 
         Switching plans (e.g. pro -> agency) disables the old subscription
         while creating a new one, and Paystack doesn't guarantee delivery
@@ -475,18 +704,8 @@ class BillingService:
         event is for a subscription that's already been superseded — skip
         it rather than downgrading an org that just upgraded.
         """
-        customer = event_data.get("customer", {})
-        customer_code = customer.get("customer_code")
         subscription_code = event_data.get("subscription_code")
-        if not customer_code:
-            return
-
-        result = await self.db.execute(
-            select(Organisation).where(
-                Organisation.paystack_customer_code == customer_code
-            )
-        )
-        org = result.scalar_one_or_none()
+        org = await self._org_by_customer(event_data)
         if not org:
             return
 
@@ -497,18 +716,67 @@ class BillingService:
         ):
             return  # Stale event for a subscription this org has already replaced
 
-        org.plan = "free"
-        org.paystack_subscription_code = None
-        org.paystack_subscription_email_token = None
+        self._end_paid_access(org, "cancelled")
         await self.db.commit()
+
+    async def handle_payment_failed(self, event_data: dict) -> None:
+        """
+        invoice.payment_failed — a renewal charge failed.
+        Keeps the plan for a grace period, then it falls to Free unless a new
+        payment succeeds. Admins are told in-app and by email.
+        """
+        org = await self._org_by_customer(event_data)
+        if not org or org.plan == "free":
+            return
+        subscription = event_data.get("subscription") or {}
+        sub_code = subscription.get("subscription_code") if isinstance(subscription, dict) else None
+        if org.paystack_subscription_code and sub_code and sub_code != org.paystack_subscription_code:
+            return  # Failure on a subscription this org has already replaced
+
+        now = datetime.now(timezone.utc)
+        grace_end = now + timedelta(days=settings.billing_grace_days)
+        existing = _aware(org.plan_expires_at)
+        if existing is None or existing > grace_end:
+            org.plan_expires_at = grace_end
+        org.plan_expiry_reason = "payment_failed"
+        await self.db.commit()
+
+        ends = _aware(org.plan_expires_at)
+        ends_label = _date_label(ends) if ends else "soon"
+        plan_name = PLAN_FEATURES.get(org.plan, PLAN_FEATURES["free"])["name"]
+        await self.notifications.fan_out_to_org_admins(
+            org_id=org.id, actor_id=uuid.UUID(int=0), type="warning",
+            title="Subscription payment failed",
+            message=(
+                f"We couldn't renew your {plan_name} plan. Update your payment by "
+                f"{ends_label} to keep your plan."
+            ),
+            link="/admin/billing",
+        )
+        await _email_org_admins(
+            self.db, org,
+            lambda admin: email_service.send_payment_failed_email(
+                to=admin.email,
+                name=admin.full_name,
+                org_name=org.name,
+                plan_name=plan_name,
+                grace_ends=ends_label,
+                billing_url=f"{settings.frontend_url}/#/admin/billing",
+            ),
+        )
 
     # ── Plan information ──────────────────────────────────────────────────
 
     async def get_subscription(self, org_id: uuid.UUID) -> dict:
         """
         Return current subscription details for the org.
-        Includes plan limits and Paystack customer info.
+        Includes plan limits, current usage and Paystack customer info.
         """
+        from sqlalchemy import func
+
+        from app.models.matter import Matter, MatterStatus
+        from app.models.user import OrganisationMember
+
         org = await self._get_org(org_id)
         effective_plan, features = get_effective_plan(org)
         now = datetime.now(timezone.utc)
@@ -524,24 +792,49 @@ class BillingService:
         )
         # Use the stored plan's price (not the trial plan's ₦0) so the UI
         # shows what they'll pay when they upgrade, not "Free" while on trial.
-        stored_plan_config = PLAN_FEATURES.get(org.plan, PLAN_FEATURES["free"])
-        amount_kobo = stored_plan_config["amount_kobo"]
+        stored_plan = org.plan if not plan_has_expired(org, now) else "free"
+        interval = org.billing_interval or "monthly"
+        stored_plan_config = PLAN_FEATURES.get(stored_plan, PLAN_FEATURES["free"])
+        amount_kobo = stored_plan_config["prices_kobo"].get(interval, stored_plan_config["amount_kobo"])
+
+        seats_used = (
+            await self.db.execute(
+                select(func.count()).select_from(OrganisationMember).where(
+                    OrganisationMember.organisation_id == org_id
+                )
+            )
+        ).scalar_one()
+        matters_used = (
+            await self.db.execute(
+                select(func.count()).select_from(Matter).where(
+                    Matter.organisation_id == org_id,
+                    Matter.status != MatterStatus.archived,
+                )
+            )
+        ).scalar_one()
+        max_seats = features["max_seats"]
+        max_matters = features["max_matters"]
+        expires = _aware(org.plan_expires_at)
+
         return {
-            "plan": org.plan,
+            "plan": stored_plan,
             "effective_plan": effective_plan,
             "plan_name": PLAN_FEATURES.get(effective_plan, PLAN_FEATURES["free"])["name"],
+            "billing_interval": org.billing_interval if stored_plan != "free" else None,
             "amount_kobo": amount_kobo,
             "amount_ngn": amount_kobo / 100,
             "trial_active": trial_active,
             "trial_ends_at": org.trial_ends_at.isoformat() if org.trial_ends_at else None,
             "trial_days_remaining": trial_days_remaining,
-            "features": {
-                k: v for k, v in features.items()
-                if k not in ("name", "plan_code", "amount_kobo")
-            },
-            "limits": {
-                "max_matters": features["max_matters"],
-                "max_seats": features["max_seats"],
+            "current_period_end": org.current_period_end.isoformat() if org.current_period_end else None,
+            "plan_expires_at": expires.isoformat() if expires and stored_plan != "free" else None,
+            "plan_expiry_reason": org.plan_expiry_reason if stored_plan != "free" else None,
+            "features": {k: v for k, v in features.items() if k not in NON_FEATURE_KEYS},
+            "limits": {"max_matters": max_matters, "max_seats": max_seats},
+            "usage": {"seats": seats_used, "active_matters": matters_used},
+            "over_limit": {
+                "seats": max_seats is not None and seats_used > max_seats,
+                "matters": max_matters is not None and matters_used > max_matters,
             },
             "paystack_customer_code": org.paystack_customer_code,
             "paystack_public_key": settings.paystack_public_key,
@@ -563,6 +856,8 @@ class BillingService:
                 "id": str(t.id),
                 "reference": t.paystack_reference,
                 "plan": t.plan,
+                "plan_name": PLAN_FEATURES.get(t.plan, PLAN_FEATURES["free"])["name"],
+                "billing_interval": t.billing_interval,
                 "amount_kobo": t.amount_kobo,
                 "amount_ngn": t.amount_kobo / 100,
                 "status": t.status,
@@ -596,18 +891,27 @@ class BillingService:
                 detail=f"Paystack cancellation failed: {response.message}",
             )
 
-        org.plan = "free"
-        org.paystack_subscription_code = None
-        org.paystack_subscription_email_token = None
+        access_until = self._end_paid_access(org, "cancelled")
         await self.db.commit()
 
+        if access_until:
+            message = (
+                f"Your plan stays active until {_date_label(access_until)}, "
+                "then your organisation moves to the Free plan."
+            )
+        else:
+            message = "Your organisation has been moved to the Free plan."
         await self.notifications.fan_out_to_org_admins(
             org_id=org_id, actor_id=uuid.UUID(int=0), type="info",
             title="Subscription cancelled",
-            message="Your organisation has been moved to the Free plan.", link="/admin/billing",
+            message=message, link="/admin/billing",
         )
 
-        return {"cancelled": True, "plan": org.plan}
+        return {
+            "cancelled": True,
+            "plan": org.plan,
+            "access_until": access_until.isoformat() if access_until else None,
+        }
 
     # ── Feature flag admin override ───────────────────────────────────────
 
@@ -624,7 +928,7 @@ class BillingService:
         org = await self._get_org(org_id)
         valid_keys = {
             k for k in PLAN_FEATURES["free"]
-            if k not in ("name", "plan_code", "amount_kobo", "max_matters", "max_seats")
+            if k not in (*NON_FEATURE_KEYS, "max_matters", "max_seats")
         }
         invalid = set(flags.keys()) - valid_keys
         if invalid:
@@ -649,6 +953,7 @@ class BillingService:
         check before either commits — see _get_org's for_update.
         """
         from sqlalchemy import func
+
         from app.models.matter import Matter, MatterStatus
 
         org = await self._get_org(org_id, for_update=True)
@@ -671,8 +976,8 @@ class BillingService:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
-                    f"Your {org.plan.title()} plan allows up to {max_matters} active matters. "
-                    f"Upgrade to Pro or Agency for unlimited matters."
+                    f"Your {_plan_label(org)} plan allows up to {max_matters} active matters. "
+                    f"Upgrade to a paid plan for unlimited matters."
                 ),
             )
 
@@ -686,6 +991,7 @@ class BillingService:
         check before either commits — see _get_org's for_update.
         """
         from sqlalchemy import func
+
         from app.models.user import OrganisationMember
 
         org = await self._get_org(org_id, for_update=True)
@@ -706,8 +1012,8 @@ class BillingService:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
-                    f"Your {org.plan.title()} plan allows up to {max_seats} seats. "
-                    f"Upgrade to Agency for unlimited seats."
+                    f"Your {_plan_label(org)} plan allows up to {max_seats} seats. "
+                    f"Upgrade to a larger plan to add more people."
                 ),
             )
 
@@ -728,7 +1034,7 @@ class BillingService:
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=(
-                    f"{feature_label} is not available on the {org.plan.title()} plan. "
-                    f"Upgrade to Pro or Agency to access this feature."
+                    f"{feature_label} is not available on the {_plan_label(org)} plan. "
+                    f"Upgrade to a paid plan to access this feature."
                 ),
             )

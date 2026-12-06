@@ -192,6 +192,11 @@ async def test_verify_checkout_updates_subscription(client: AsyncClient, db_sess
     assert org.paystack_customer_code == "CUS_verify123"
     assert org.trial_used is True
 
+    # The payment is in billing history straight away, without waiting for the webhook
+    history = await client.get("/billing/history", headers={"Authorization": f"Bearer {token}"})
+    assert [row["reference"] for row in history.json()] == ["ref_verify_123"]
+    assert history.json()[0]["plan"] == "agency"
+
 
 @pytest.mark.asyncio
 async def test_verify_checkout_amount_fallback_detects_plan(client: AsyncClient, db_session):

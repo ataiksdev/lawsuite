@@ -567,7 +567,15 @@ class BillingService:
                 detail="Payment reference is not linked to a paid billing plan.",
             )
 
-        self._activate_plan(org, plan, interval or "monthly", _parse_paid_at(_read_value(data, "paid_at")))
+        interval = interval or "monthly"
+        paid_at = _parse_paid_at(_read_value(data, "paid_at")) or datetime.now(timezone.utc)
+        # Record the payment here too, so billing history doesn't depend on the
+        # webhook arriving first. The unique reference keeps it to one row.
+        await self._record_payment(
+            org.id, reference, plan, interval, _read_value(data, "amount") or price_kobo(plan, interval), paid_at
+        )
+        org = await self._get_org(org_id)
+        self._activate_plan(org, plan, interval, paid_at)
         if customer_code and not org.paystack_customer_code:
             org.paystack_customer_code = customer_code
         await self.db.commit()
@@ -588,6 +596,26 @@ class BillingService:
         }
 
     # ── Webhook event handlers ────────────────────────────────────────────
+
+    async def _record_payment(
+        self, org_id: uuid.UUID, reference: str, plan: str, interval: str, amount_kobo: int, paid_at: datetime
+    ) -> bool:
+        """Add a payment to the ledger. False if this reference is already recorded."""
+        self.db.add(BillingTransaction(
+            organisation_id=org_id,
+            paystack_reference=str(reference),
+            plan=plan,
+            billing_interval=interval,
+            amount_kobo=amount_kobo,
+            status="success",
+            paid_at=paid_at,
+        ))
+        try:
+            await self.db.commit()
+            return True
+        except IntegrityError:
+            await self.db.rollback()
+            return False
 
     async def handle_charge_success(self, event_data: dict) -> None:
         """
@@ -632,6 +660,10 @@ class BillingService:
             interval = interval or matched[1]
 
         if org is None or plan not in PAID_PLANS:
+            logger.info(
+                "charge.success %s ignored: org=%s plan=%s plan_code=%s",
+                reference, getattr(org, "id", None), plan, plan_code,
+            )
             return  # Not a Lawmate subscription charge — ignore
         interval = interval or org.billing_interval or "monthly"
 
@@ -639,20 +671,13 @@ class BillingService:
         org_id = org.id
         is_renewal = not org_id_str
 
-        self.db.add(BillingTransaction(
-            organisation_id=org_id,
-            paystack_reference=str(reference),
-            plan=plan,
-            billing_interval=interval,
-            amount_kobo=event_data.get("amount") or price_kobo(plan, interval),
-            status="success",
-            paid_at=paid_at,
-        ))
-        try:
-            await self.db.commit()
-        except IntegrityError:
-            await self.db.rollback()
-            return  # Already processed this exact charge — retried webhook delivery
+        recorded = await self._record_payment(
+            org_id, reference, plan, interval, event_data.get("amount") or price_kobo(plan, interval), paid_at
+        )
+        if not recorded:
+            logger.info("charge.success %s already recorded", reference)
+            return  # Already processed this exact charge — retried delivery or verified at checkout
+        logger.info("charge.success %s recorded: org=%s plan=%s/%s", reference, org_id, plan, interval)
 
         org = await self._get_org(org_id)
         self._activate_plan(org, plan, interval, paid_at)

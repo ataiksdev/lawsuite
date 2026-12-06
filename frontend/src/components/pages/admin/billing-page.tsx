@@ -208,10 +208,19 @@ function PlanCard({
   );
 }
 
+// Paystack InlineJS v2. resumeTransaction opens the transaction our server
+// initialised, so it keeps our plan code (the subscription) and metadata.
+// v1's setup() ignored the access code and created a one-off charge instead.
+interface PaystackResumeCallbacks {
+  onSuccess?: (transaction: { reference: string }) => void;
+  onCancel?: () => void;
+  onError?: (error: { message: string }) => void;
+}
+
 declare global {
   interface Window {
-    PaystackPop: {
-      setup: (options: any) => { openIframe: () => void };
+    PaystackPop: new () => {
+      resumeTransaction: (accessCode: string, callbacks?: PaystackResumeCallbacks) => unknown;
     };
   }
 }
@@ -221,7 +230,7 @@ function usePaystackScript() {
 
   useEffect(() => {
     const script = document.createElement('script');
-    script.src = 'https://js.paystack.co/v1/inline.js';
+    script.src = 'https://js.paystack.co/v2/inline.js';
     script.async = true;
     script.onload = () => setLoaded(true);
     document.body.appendChild(script);
@@ -313,16 +322,13 @@ export function BillingPage() {
     try {
       const checkoutData = await startCheckout(plan, interval);
       
-      const handler = window.PaystackPop.setup({
-        key: subscription.paystack_public_key,
-        email: user?.email,
-        amount: checkoutData.amount_kobo,
-        access_code: checkoutData.access_code,
-        callback: (verifiedResponse: { reference: string }) => {
+      const popup = new window.PaystackPop();
+      popup.resumeTransaction(checkoutData.access_code, {
+        onSuccess: (transaction) => {
           setIsVerifyingCheckout(true);
           void (async () => {
             try {
-              const result = await verifyCheckout(verifiedResponse.reference);
+              const result = await verifyCheckout(transaction.reference || checkoutData.reference);
               setSubscription(result.subscription);
               invalidateSubscriptionCache();
               setCheckoutMessage({
@@ -331,6 +337,7 @@ export function BillingPage() {
                 detail: 'Your payment was confirmed and your subscription is now active.',
               });
               toast.success(`Payment confirmed. Your ${planName(result.plan)} plan is active.`);
+              await loadBilling();
             } catch (err) {
               console.error('Verification error:', err);
               handleApiError(err, 'Verification failed. We will update your account shortly via webhook.');
@@ -340,17 +347,15 @@ export function BillingPage() {
             }
           })();
         },
-        onClose: () => {
+        onCancel: () => {
           setCheckoutPlan(null);
           toast.info('Checkout closed.');
         },
+        onError: (error) => {
+          setCheckoutPlan(null);
+          toast.error(error?.message || 'Paystack could not open checkout.');
+        },
       });
-
-      if (handler && typeof handler.openIframe === 'function') {
-        handler.openIframe();
-      } else {
-        throw new Error('Paystack could not be initialized.');
-      }
     } catch (err) {
       console.error('Paystack Checkout Error:', err);
       handleApiError(err, 'Unable to start checkout right now.');

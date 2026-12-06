@@ -85,8 +85,8 @@ async def paystack_webhook(
     Key events handled:
       charge.success        — payment completed, activate plan
       subscription.create   — new subscription created
-      subscription.disable  — subscription cancelled or payment failed → downgrade
-      invoice.payment_failed — payment failed (informational)
+      subscription.disable  — subscription cancelled → access until the paid period ends
+      invoice.payment_failed — renewal failed → grace period, admins warned
 
     Paystack retries failed webhooks every 3 minutes for the first 4 attempts,
     then hourly for up to 72 hours. Idempotency is handled by the event handlers.
@@ -147,8 +147,7 @@ async def _handle_paystack_event(event_type: str, event_data: dict) -> None:
             await service.handle_subscription_disable(event_data)
 
         elif event_type == "invoice.payment_failed":
-            # Informational — log but don't downgrade immediately
-            # Paystack will send subscription.disable if payment fails repeatedly
-            pass
+            # Start the grace period and warn the firm's admins
+            await service.handle_payment_failed(event_data)
 
         # Other events (transfer.success etc.) are ignored for now

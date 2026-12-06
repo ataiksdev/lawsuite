@@ -1,0 +1,48 @@
+{
+  "_comment": "Display copy of the price list. Prices must equal backend/app/services/billing_service.py PLAN_FEATURES and the Paystack plans; backend/tests/test_billing.py fails if they drift. Plan ids are internal keys: pro = Professional, agency = Chambers.",
+  "plans": [
+    {
+      "id": "free",
+      "name": "Free",
+      "tagline": "For solo practitioners getting started.",
+      "monthly_kobo": 0,
+      "annual_kobo": 0,
+      "max_seats": 1,
+      "max_matters": 5,
+      "highlights": ["1 seat", "Up to 5 active matters", "Tasks, calendar, notes and invoicing", "Two-factor authentication"]
+    },
+    {
+      "id": "pro",
+      "name": "Professional",
+      "tagline": "For small practices that need documents, reports and real invoicing.",
+      "monthly_kobo": 1500000,
+      "annual_kobo": 15000000,
+      "max_seats": 3,
+      "max_matters": null,
+      "popular": false,
+      "highlights": ["Up to 3 seats", "Unlimited active matters", "Google Drive and Docs integration", "Activity reports", "Everything in Free"]
+    },
+    {
+      "id": "firm",
+      "name": "Firm",
+      "tagline": "For growing firms with a team to manage.",
+      "monthly_kobo": 4000000,
+      "annual_kobo": 40000000,
+      "max_seats": 10,
+      "max_matters": null,
+      "popular": true,
+      "highlights": ["Up to 10 seats", "Everything in Professional", "Advanced task management", "Priority support"]
+    },
+    {
+      "id": "agency",
+      "name": "Chambers",
+      "tagline": "For established chambers and legal departments.",
+      "monthly_kobo": 7500000,
+      "annual_kobo": 75000000,
+      "max_seats": 25,
+      "max_matters": null,
+      "popular": false,
+      "highlights": ["Up to 25 seats", "Everything in Firm", "API access", "Onboarding call and data import help", "More than 25 seats? Contact us"]
+    }
+  ]
+}

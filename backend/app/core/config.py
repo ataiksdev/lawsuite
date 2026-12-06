@@ -62,9 +62,19 @@ class Settings(BaseSettings):
     # paystack
     paystack_secret_key: str = ""
     paystack_public_key: str = ""
-    paystack_free_plan_code: str = ""
+    paystack_free_plan_code: str = ""  # unused: the Free plan is never charged
+    # One Paystack plan per paid tier and billing interval. Internal plan keys
+    # are kept stable for existing data: "pro" is sold as Professional and
+    # "agency" as Chambers. Amounts live in app/services/billing_service.py
+    # and must equal the amount of the matching Paystack plan.
     paystack_pro_plan_code: str = ""
+    paystack_pro_annual_plan_code: str = ""
+    paystack_firm_plan_code: str = ""
+    paystack_firm_annual_plan_code: str = ""
     paystack_agency_plan_code: str = ""
+    paystack_agency_annual_plan_code: str = ""
+    # Days a firm keeps its paid plan after a renewal payment fails
+    billing_grace_days: int = 7
 
     # Email — SMTP (e.g. Gmail App Password, for local/dev testing)
     smtp_host: str = ""

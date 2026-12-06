@@ -97,6 +97,7 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
         excluded_columns=(
             "paystack_customer_code", "paystack_subscription_code", "paystack_subscription_email_token",
             "plan", "trial_ends_at", "trial_used", "feature_flags",
+            "billing_interval", "current_period_end", "plan_expires_at", "plan_expiry_reason",
             "google_token_expiry", "google_scopes", "drive_webhook_channel_id", "drive_webhook_expires_at",
         ),
     ),

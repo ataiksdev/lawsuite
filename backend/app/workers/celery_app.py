@@ -49,6 +49,11 @@ celery_app.conf.update(
             "task": "tasks.send_weekly_digest_emails",
             "schedule": crontab(day_of_week=1, hour=7, minute=30),
         },
+        # Email firm admins 7 days and 1 day before their free trial ends (daily at 09:00 WAT)
+        "trial-ending-reminders-daily": {
+            "task": "tasks.send_trial_ending_emails",
+            "schedule": crontab(hour=9, minute=0),
+        },
         # Flip sent/part_paid invoices past their due_date to overdue (daily at 01:00 WAT)
         "mark-overdue-invoices-daily": {
             "task": "tasks.mark_overdue_invoices",

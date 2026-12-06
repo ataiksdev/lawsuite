@@ -76,7 +76,7 @@ PlatformAdmin = Annotated[CurrentUser, Depends(require_platform_admin)]
 
 
 class PlanOverrideRequest(BaseModel):
-    plan: Literal["free", "pro", "agency"]
+    plan: Literal["free", "pro", "firm", "agency"]
     reason: str | None = None
 
 
@@ -121,7 +121,7 @@ async def platform_stats(
     ).scalar_one()
 
     plan_counts = {}
-    for plan in ("free", "pro", "agency"):
+    for plan in ("free", "pro", "firm", "agency"):
         count = (
             await db.execute(
                 select(func.count())
@@ -388,6 +388,11 @@ async def override_plan(
 
     old_plan = org.plan
     org.plan = payload.plan
+    # A manual plan change replaces any pending cancellation or grace period
+    org.plan_expires_at = None
+    org.plan_expiry_reason = None
+    if payload.plan == "free":
+        org.billing_interval = None
     if payload.plan != "free":
         org.trial_used = True  # end trial when manually assigning paid plan
     await db.commit()

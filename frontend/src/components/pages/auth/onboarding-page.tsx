@@ -32,7 +32,7 @@ interface BackendAuthOrganisation {
   id: string;
   name: string;
   slug: string;
-  plan: 'free' | 'pro' | 'agency';
+  plan: 'free' | 'pro' | 'firm' | 'agency';
   is_active: boolean;
   created_at: string;
 }
@@ -151,7 +151,7 @@ export function OnboardingPage() {
             </div>
 
             <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-300">
-              🎉 Your account comes with a <strong>30-day free trial</strong> — full access to all Pro features, no credit card required.
+              🎉 Your account comes with a <strong>30-day free trial</strong> — full access to the paid features, no credit card required.
             </div>
 
             <Button

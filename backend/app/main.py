@@ -14,10 +14,15 @@ if settings.is_development:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if settings.is_production and not settings.paystack_secret_key:
+    if (settings.is_production or settings.is_staging) and not settings.paystack_secret_key:
         raise RuntimeError(
-            "PAYSTACK_SECRET_KEY must be set in production — an empty key "
+            f"PAYSTACK_SECRET_KEY must be set in {settings.app_env} — an empty key "
             "would make Paystack webhook signature verification forgeable."
+        )
+    if settings.is_staging and not settings.paystack_secret_key.startswith("sk_test_"):
+        # Staging must never be able to take real money.
+        raise RuntimeError(
+            "Staging must use a Paystack TEST secret key (sk_test_...), never a live key."
         )
     yield
 

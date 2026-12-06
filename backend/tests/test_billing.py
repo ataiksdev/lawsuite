@@ -994,3 +994,68 @@ def test_solo_plan_is_one_seat_twenty_matters_with_professional_features():
     for feature in ("drive_integration", "reports", "mfa", "advanced_tasks", "api_access"):
         assert solo[feature] == pro[feature], feature
     assert plan_for_code(plan_code_for("solo", "annually")) == ("solo", "annually")
+
+
+@pytest.mark.asyncio
+async def test_switching_plan_disables_the_old_paystack_subscription(client: AsyncClient, db_session):
+    """Paystack keeps the old subscription charging after a switch, so we must disable it."""
+    import hashlib
+    import hmac
+    import json
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.models.organisation import Organisation
+
+    reg = await client.post(
+        "/auth/register", json={**REGISTER, "email": "switchdisable@billingtest.ng", "org_name": "Switch Org"}
+    )
+    org_id = reg.json()["organisation"]["id"]
+    org = (await db_session.execute(select(Organisation).where(Organisation.id == org_id))).scalar_one()
+    org.plan = "pro"
+    org.billing_interval = "monthly"
+    org.paystack_customer_code = "CUS_switchdisable"
+    org.paystack_subscription_code = "SUB_pro_monthly_old"
+    org.paystack_subscription_email_token = "EMTOK_old"
+    await db_session.commit()
+
+    payload = json.dumps(
+        {
+            "event": "subscription.create",
+            "data": {
+                "customer": {"customer_code": "CUS_switchdisable"},
+                "plan": {"plan_code": "PLN_pro_annual"},
+                "subscription_code": "SUB_pro_annual_new",
+                "email_token": "EMTOK_new",
+            },
+        }
+    ).encode()
+    sig = hmac.new(settings.paystack_secret_key.encode(), payload, hashlib.sha512).hexdigest()
+
+    @asynccontextmanager
+    async def override_session_local():
+        yield db_session
+
+    ok = MagicMock()
+    ok.status = True
+    with (
+        patch("pypaystack2.AsyncPaystackClient") as MockClient,
+        patch("app.api.webhooks.AsyncSessionLocal", side_effect=override_session_local),
+    ):
+        MockClient.return_value.subscriptions.disable = AsyncMock(return_value=ok)
+        resp = await client.post(
+            "/webhooks/paystack",
+            content=payload,
+            headers={"Content-Type": "application/json", "x-paystack-signature": sig},
+        )
+        assert resp.status_code == 200
+        MockClient.return_value.subscriptions.disable.assert_awaited_once_with(
+            code="SUB_pro_monthly_old", token="EMTOK_old"
+        )
+
+    await db_session.refresh(org)
+    assert (org.plan, org.billing_interval) == ("pro", "annually")
+    assert org.paystack_subscription_code == "SUB_pro_annual_new"
+    assert org.paystack_subscription_email_token == "EMTOK_new"

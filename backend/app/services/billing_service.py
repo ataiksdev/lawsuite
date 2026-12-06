@@ -1,6 +1,7 @@
 # backend/app/services/billing_service.py
 import hashlib
 import hmac
+import logging
 import math
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,8 @@ from app.models.billing_transaction import BillingTransaction
 from app.models.organisation import Organisation
 from app.services import email_service
 from app.services.notification_service import NotificationService
+
+logger = logging.getLogger(__name__)
 
 # ── Plan catalogue ────────────────────────────────────────────────────────────
 #
@@ -675,6 +678,12 @@ class BillingService:
         org = await self._org_by_customer(event_data)
         if not org:
             return
+        # Paystack does not end the old subscription when a customer moves to
+        # another plan or interval: both would keep charging. Stop the old one.
+        old_code = org.paystack_subscription_code
+        old_token = org.paystack_subscription_email_token
+        if subscription_code and old_code and old_token and old_code != subscription_code:
+            await self._disable_paystack_subscription(old_code, old_token)
         matched = plan_for_code(plan_code)
         if matched:
             plan, interval = matched
@@ -688,6 +697,18 @@ class BillingService:
         if email_token:
             org.paystack_subscription_email_token = email_token
         await self.db.commit()
+
+    async def _disable_paystack_subscription(self, code: str, token: str) -> None:
+        """Disable a superseded subscription. Logged, never raised: a webhook must not fail on it."""
+        from pypaystack2 import AsyncPaystackClient
+
+        try:
+            client = AsyncPaystackClient(secret_key=settings.paystack_secret_key)
+            response = await client.subscriptions.disable(code=code, token=token)
+            if not response.status:
+                logger.error("Paystack refused to disable superseded subscription %s: %s", code, response.message)
+        except Exception:
+            logger.exception("Could not disable superseded subscription %s", code)
 
     def _end_paid_access(self, org: Organisation, reason: str) -> datetime | None:
         """
@@ -713,8 +734,8 @@ class BillingService:
         The firm keeps the plan until the end of the period it paid for (or
         a failed renewal's grace period), then falls to Free.
 
-        Switching plans (e.g. pro -> agency) disables the old subscription
-        while creating a new one, and Paystack doesn't guarantee delivery
+        Switching plans (e.g. pro -> agency) creates a new subscription and
+        handle_subscription_create disables the old one; Paystack doesn't guarantee delivery
         order between the two webhooks. If we have a stored subscription
         code for this org and it doesn't match the one being disabled, this
         event is for a subscription that's already been superseded — skip

@@ -114,7 +114,7 @@ async def stream_ticket(current_user: AuthUser):
 
 
 @router.get("/stream")
-async def notification_stream(current_user: SSEUser, db: DB):
+async def notification_stream(current_user: SSEUser):
     """
     Server-Sent Events stream for real-time notification delivery.
 
@@ -124,6 +124,11 @@ async def notification_stream(current_user: SSEUser, db: DB):
       - A `notification` event immediately when a new notification is created
 
     The client should reconnect automatically (EventSource does this natively).
+
+    Takes no DB dependency on purpose: get_db pins one pooled connection for
+    the life of the request, and a stream lives as long as the browser tab,
+    so each open tab would hold a connection until the pool ran out. The
+    generator opens a short session per poll instead.
     """
     user_id = current_user.user_id
     org_id = current_user.org_id

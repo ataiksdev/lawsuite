@@ -124,6 +124,9 @@ async def logout(response: Response):
 # ─── Google OAuth sign-in ─────────────────────────────────────────────────────
 
 
+GOOGLE_STATE_COOKIE = "google_oauth_state"
+
+
 @router.get("/google/login")
 async def google_login(request: Request):
     """
@@ -139,11 +142,23 @@ async def google_login(request: Request):
     state = _secrets.token_urlsafe(16)
     service = GoogleSignInService(None)  # no db needed for URL generation
     url = service.get_authorization_url(state=state)
-    return RedirectResponse(url=url)
+    redirect = RedirectResponse(url=url)
+    # Bind the OAuth state to this browser so the callback can reject a
+    # code that was started in someone else's browser (login CSRF).
+    redirect.set_cookie(
+        key=GOOGLE_STATE_COOKIE,
+        value=state,
+        max_age=600,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        path="/",
+    )
+    return redirect
 
 
 @router.get("/google/callback")
-async def google_callback(code: str, state: str = "", db: DB = None):
+async def google_callback(request: Request, code: str, state: str = "", db: DB = None):
     """
     Google OAuth callback — exchanges code for user info, upserts account.
 
@@ -157,21 +172,30 @@ async def google_callback(code: str, state: str = "", db: DB = None):
     """
     import base64
     import json
+    import secrets as _secrets
 
     from fastapi.responses import RedirectResponse as Redirect
 
     from app.core.security import set_refresh_cookie
     from app.services.google_signin_service import GoogleSignInService
 
+    frontend = __import__("app.core.config", fromlist=["settings"]).settings.frontend_url
+
+    expected_state = request.cookies.get(GOOGLE_STATE_COOKIE, "")
+    if not state or not expected_state or not _secrets.compare_digest(state, expected_state):
+        failed = Redirect(url=f"{frontend}/#/login?error=google_state")
+        failed.delete_cookie(GOOGLE_STATE_COOKIE, path="/")
+        return failed
+
     service = GoogleSignInService(db)
     user, org, access_token, refresh_token, expires_in, is_new = await service.exchange_code_and_login(code, state)
-
-    frontend = __import__("app.core.config", fromlist=["settings"]).settings.frontend_url
 
     if is_new:
         # New user — redirect to onboarding with provisional token. No
         # refresh token involved yet (not a real session until org setup).
-        return Redirect(url=f"{frontend}/?provisional={access_token}#/onboarding")
+        onboarding = Redirect(url=f"{frontend}/?provisional={access_token}#/onboarding")
+        onboarding.delete_cookie(GOOGLE_STATE_COOKIE, path="/")
+        return onboarding
 
     # Existing user — access token travels in the URL (short-lived, 30 min);
     # refresh token goes on the cookie, set on this exact redirect object.
@@ -184,6 +208,7 @@ async def google_callback(code: str, state: str = "", db: DB = None):
         ).encode()
     ).decode()
     redirect = Redirect(url=f"{frontend}/?tokens={token_payload}#/login")
+    redirect.delete_cookie(GOOGLE_STATE_COOKIE, path="/")
     set_refresh_cookie(redirect, refresh_token)
     return redirect
 

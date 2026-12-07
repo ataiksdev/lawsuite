@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import decode_token
 
-security = HTTPBearer(auto_error=False)  # auto_error=False so SSE can use ?token=
+security = HTTPBearer(auto_error=False)
 
 
 class CurrentUser:
@@ -31,20 +31,13 @@ class CurrentUser:
 
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
-    token: Optional[str] = Query(None),  # SSE fallback — EventSource can't set headers
 ) -> CurrentUser:
-    # Prefer Authorization header; fall back to ?token= query param for SSE
-    raw_token: Optional[str] = None
-    if credentials:
-        raw_token = credentials.credentials
-    elif token:
-        raw_token = token
-
-    if not raw_token:
+    if not credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
         )
+    raw_token = credentials.credentials
 
     try:
         payload = decode_token(raw_token)
@@ -75,6 +68,35 @@ async def get_current_user(
         org_id=uuid.UUID(org_id),
         role=role,
     )
+
+
+async def get_current_user_sse(
+    ticket: Optional[str] = Query(None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+) -> CurrentUser:
+    """
+    Auth for the SSE stream only. EventSource can't send an Authorization
+    header, so the browser passes a short-lived single-use ?ticket= (minted
+    via POST /notifications/stream-ticket) instead of a raw JWT — see
+    app/services/stream_ticket_service.py. Falls back to a normal bearer
+    token for non-browser callers (tests, tooling).
+    """
+    from app.services.stream_ticket_service import consume_ticket
+
+    if ticket:
+        resolved = await consume_ticket(ticket)
+        if not resolved:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired stream ticket",
+            )
+        return CurrentUser(
+            user_id=uuid.UUID(resolved["user_id"]),
+            org_id=uuid.UUID(resolved["org_id"]),
+            role=resolved["role"],
+        )
+
+    return await get_current_user(credentials=credentials)
 
 
 def require_admin(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
@@ -138,6 +160,7 @@ async def get_google_credentials(
 # ─── Annotated shorthands for route signatures ────────────────────────────────
 
 AuthUser = Annotated[CurrentUser, Depends(get_current_user)]
+SSEUser = Annotated[CurrentUser, Depends(get_current_user_sse)]
 AdminUser = Annotated[CurrentUser, Depends(require_admin)]
 MemberUser = Annotated[CurrentUser, Depends(require_member)]
 DB = Annotated[AsyncSession, Depends(get_db)]

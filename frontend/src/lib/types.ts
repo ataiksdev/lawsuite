@@ -290,20 +290,17 @@ export interface RegisterRequest {
 
 export interface AuthResponse {
   access_token?: string;
-  refresh_token?: string;
   token_type?: string;
   user: UserResponse;
   organisation: OrgResponse;
   tokens?: TokenResponse;
 }
 
-export interface RefreshTokenRequest {
-  refresh_token: string;
-}
+// No RefreshTokenRequest — POST /auth/refresh takes no body, the refresh
+// token travels only as the httpOnly cookie set by the backend.
 
 export interface TokenResponse {
   access_token: string;
-  refresh_token: string;
   token_type: string;
   expires_in?: number;
 }
@@ -355,6 +352,8 @@ export interface OrgResponse {
   email?: string;
   website?: string;
   rc_number?: string;
+  tin?: string;
+  vat_reg_no?: string;
   plan: SubscriptionPlan;
   member_count?: number;
   matter_count?: number;

@@ -19,7 +19,7 @@ REGISTER = {
     "org_name": "Role Test Firm",
     "full_name": "Ngozi Balogun",
     "email": "ngozi@roletest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

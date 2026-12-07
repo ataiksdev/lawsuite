@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Billing Test Firm",
     "full_name": "Emeka Obi",
     "email": "emeka@billingtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

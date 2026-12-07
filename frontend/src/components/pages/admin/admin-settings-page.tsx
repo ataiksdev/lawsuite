@@ -41,8 +41,8 @@ interface OrgDetails {
 const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 
 async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-  const token = localStorage.getItem('lawsuite_access_token');
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+  const token = apiClient.getAccessToken();
   const formData = new FormData();
   formData.append('file', file);
 

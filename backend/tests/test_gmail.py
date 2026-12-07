@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Gmail Test Firm",
     "full_name": "Yemi Okafor",
     "email": "yemi@gmailtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

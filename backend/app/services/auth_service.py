@@ -3,7 +3,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    set_refresh_cookie,
     verify_password,
 )
 from app.models.organisation import Organisation
@@ -23,7 +24,6 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     InviteRequest,
     LoginRequest,
-    RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
     TokenResponse,
@@ -42,19 +42,29 @@ def _make_slug(name: str) -> str:
     return slug[:80]
 
 
-def _build_tokens(user_id: uuid.UUID, org_id: uuid.UUID, role: str) -> TokenResponse:
+def _build_tokens(
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    role: str,
+    token_version: int,
+    response: Response,
+) -> TokenResponse:
+    """Mints an access/refresh pair, sets the refresh token as an httpOnly
+    cookie on `response`, and returns only the access token for the body."""
     access_token = create_access_token(
         subject=str(user_id),
         org_id=str(org_id),
         role=role,
+        token_version=token_version,
     )
     refresh_token = create_refresh_token(
         subject=str(user_id),
         org_id=str(org_id),
+        token_version=token_version,
     )
+    set_refresh_cookie(response, refresh_token)
     return TokenResponse(
         access_token=access_token,
-        refresh_token=refresh_token,
         expires_in=settings.access_token_expire_minutes * 60,
     )
 
@@ -65,7 +75,7 @@ class AuthService:
 
     # ── Register ──────────────────────────────────────────────────────────
 
-    async def register(self, data: RegisterRequest) -> tuple[User, Organisation, TokenResponse]:
+    async def register(self, data: RegisterRequest, response: Response) -> tuple[User, Organisation, TokenResponse]:
         existing = await self.db.execute(select(User).where(User.email == data.email.lower()))
         if existing.scalar_one_or_none():
             raise HTTPException(
@@ -117,12 +127,12 @@ class AuthService:
         await self.db.refresh(user)
         await self.db.refresh(org)
 
-        tokens = _build_tokens(user.id, org.id, UserRole.admin)
+        tokens = _build_tokens(user.id, org.id, UserRole.admin, user.token_version, response)
         return user, org, tokens
 
     # ── Login ─────────────────────────────────────────────────────────────
 
-    async def login(self, data: LoginRequest) -> tuple[User, Organisation, TokenResponse]:
+    async def login(self, data: LoginRequest, response: Response) -> tuple[User, Organisation, TokenResponse]:
         result = await self.db.execute(select(User).where(User.email == data.email.lower()))
         user = result.scalar_one_or_none()
 
@@ -170,14 +180,14 @@ class AuthService:
             mfa_token = MFAService.create_mfa_pending_token(user.id, org.id, membership.role)
             return user, org, mfa_token, True  # mfa_required=True
 
-        tokens = _build_tokens(user.id, org.id, membership.role)
+        tokens = _build_tokens(user.id, org.id, membership.role, user.token_version, response)
         return user, org, tokens, False  # mfa_required=False
 
     # ── Refresh ───────────────────────────────────────────────────────────
 
-    async def refresh(self, data: RefreshRequest) -> TokenResponse:
+    async def refresh(self, refresh_token: str, response: Response) -> TokenResponse:
         try:
-            payload = decode_token(data.refresh_token)
+            payload = decode_token(refresh_token)
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -201,6 +211,14 @@ class AuthService:
                 detail="User not found or inactive",
             )
 
+        if payload.get("tv", 0) != user.token_version:
+            # Token predates a password change / "log out everywhere" —
+            # reject even though the JWT itself hasn't expired yet.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has been revoked. Please log in again.",
+            )
+
         mem_result = await self.db.execute(
             select(OrganisationMember).where(
                 OrganisationMember.user_id == user_id,
@@ -214,7 +232,7 @@ class AuthService:
                 detail="Membership not found",
             )
 
-        return _build_tokens(user_id, org_id, membership.role)
+        return _build_tokens(user_id, org_id, membership.role, user.token_version, response)
 
     # ── Invite ────────────────────────────────────────────────────────────
 
@@ -338,7 +356,9 @@ class AuthService:
 
     # ── Accept invite ─────────────────────────────────────────────────────
 
-    async def accept_invite(self, data: AcceptInviteRequest) -> tuple[User, Organisation, TokenResponse]:
+    async def accept_invite(
+        self, data: AcceptInviteRequest, response: Response
+    ) -> tuple[User, Organisation, TokenResponse]:
         result = await self.db.execute(select(User).where(User.invite_token == data.token))
         user = result.scalar_one_or_none()
 
@@ -390,7 +410,7 @@ class AuthService:
         await self.db.commit()
         await self.db.refresh(user)
 
-        tokens = _build_tokens(user.id, org.id, membership.role)
+        tokens = _build_tokens(user.id, org.id, membership.role, user.token_version, response)
         return user, org, tokens
 
     # ── List members ──────────────────────────────────────────────────────
@@ -584,6 +604,17 @@ class AuthService:
             )
 
         user.hashed_password = hash_password(data.new_password)
+        user.token_version += 1  # revokes every other outstanding session
+        await self.db.commit()
+
+    # ── Log out everywhere ────────────────────────────────────────────────
+
+    async def logout_everywhere(self, user_id: uuid.UUID) -> None:
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        user.token_version += 1
         await self.db.commit()
 
     # ── Update organisation ───────────────────────────────────────────────
@@ -674,6 +705,7 @@ class AuthService:
         user.hashed_password = hash_password(data.password)
         user.password_reset_token = None
         user.password_reset_expires_at = None
+        user.token_version += 1  # revokes every other outstanding session
         await self.db.commit()
 
     # ── Get organisation ──────────────────────────────────────────────────

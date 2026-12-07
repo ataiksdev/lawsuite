@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Task Test Firm",
     "full_name": "Amaka Osei",
     "email": "amaka@tasktest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 TASK_PAYLOAD = {

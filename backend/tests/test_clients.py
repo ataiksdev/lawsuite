@@ -6,7 +6,7 @@ REGISTER = {
     "org_name": "Client Test Firm",
     "full_name": "Ngozi Adeyemi",
     "email": "ngozi@clienttest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 CLIENT_PAYLOAD = {

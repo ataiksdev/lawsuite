@@ -16,7 +16,7 @@ REGISTER = {
     "org_name": "Idempotency Test Firm",
     "full_name": "Tolu Bankole",
     "email": "tolu@idempotencytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

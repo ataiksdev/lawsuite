@@ -13,7 +13,7 @@ REGISTER = {
     "org_name": "Report Test Firm",
     "full_name": "Funke Adeola",
     "email": "funke@reporttest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

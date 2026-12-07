@@ -80,6 +80,8 @@ services:
         sync: false # Should be the URL of this service
       - key: FRONTEND_URL
         sync: false # Should be the URL of the frontend service
+      - key: CORS_ORIGINS
+        sync: false # JSON array of the production frontend origin(s), e.g. ["https://lawmate.com.ng"]
 
   # ----------------------------------------------------------------------------
   # Celery Worker
@@ -175,19 +177,5 @@ services:
           property: envVar
           envVarKey: ENCRYPTION_KEY
 
-  # ----------------------------------------------------------------------------
-  # Frontend: Next.js
-  # ----------------------------------------------------------------------------
-  - type: web
-    name: legalops-frontend
-    env: node
-    buildCommand: |
-      cd frontend
-      npm install
-      npm run build
-    startCommand: |
-      cd frontend
-      npm run start
-    envVars:
-      - key: NEXT_PUBLIC_API_URL
-        value: https://legalops-backend.onrender.com # Change this to your actual backend URL after first deploy
+  # Frontend is hosted on Vercel (see frontend/vercel.json), not Render —
+  # the legalops-frontend Render web service was retired.

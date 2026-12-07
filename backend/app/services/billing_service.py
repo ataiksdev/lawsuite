@@ -516,9 +516,13 @@ class BillingService:
                 detail=f"Paystack verification failed: {response.message}",
             )
 
-        data = response.data
-        payment_status = _read_value(data, "status")
+        # pypaystack2 sets .data to None when Paystack's JSON doesn't fit its
+        # model (it doesn't for subscription charges), so read the raw JSON.
+        raw = getattr(response, "raw", None)
+        data = raw.get("data") if isinstance(raw, dict) and raw.get("data") else response.data
+        payment_status = str(_read_value(data, "status") or "").lower().split(".")[-1]
         if payment_status != "success":
+            logger.warning("verify %s rejected: Paystack status=%r", reference, _read_value(data, "status"))
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Payment has not been completed yet.",
@@ -530,11 +534,9 @@ class BillingService:
         interval = metadata.get("interval")
 
         # Fallback: detect plan from plan_code if missing from metadata
+        # plan is a dict, a plan code string, or an SDK Plan object
         plan_ref = _read_value(data, "plan")
-        found_plan_code = (
-            plan_ref.get("plan_code") if isinstance(plan_ref, dict)
-            else (plan_ref if isinstance(plan_ref, str) else None)
-        )
+        found_plan_code = plan_ref if isinstance(plan_ref, str) else _read_value(plan_ref, "plan_code")
         if found_plan_code:
             matched = plan_for_code(found_plan_code)
             if matched:
@@ -553,6 +555,16 @@ class BillingService:
                     if plan:
                         break
 
+        # The charge.success webhook may already have recorded this payment
+        if not plan:
+            recorded = (
+                await self.db.execute(
+                    select(BillingTransaction).where(BillingTransaction.paystack_reference == str(reference))
+                )
+            ).scalar_one_or_none()
+            if recorded and recorded.organisation_id == org.id:
+                plan, interval = recorded.plan, recorded.billing_interval or interval
+
         customer_code = _read_value(data, "customer", "customer_code")
 
         if metadata_org_id and metadata_org_id != str(org_id):
@@ -562,6 +574,10 @@ class BillingService:
             )
 
         if plan not in PAID_PLANS:
+            logger.warning(
+                "verify %s rejected: no plan (metadata=%r, plan=%r, amount=%r)",
+                reference, _read_value(data, "metadata"), plan_ref, _read_value(data, "amount"),
+            )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Payment reference is not linked to a paid billing plan.",

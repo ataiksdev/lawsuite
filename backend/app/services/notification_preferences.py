@@ -7,6 +7,7 @@ user has ever changed anything). Only known keys are ever read back — an
 unrecognised key in the stored dict (e.g. left over from a removed
 preference) is silently ignored rather than surfaced.
 """
+
 from app.models.user import User
 
 DEFAULT_EMAIL_PREFERENCES: dict[str, bool] = {

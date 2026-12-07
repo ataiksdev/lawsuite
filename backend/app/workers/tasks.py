@@ -207,9 +207,7 @@ async def _send_task_due_soon_emails() -> None:
     from app.services.task_service import TaskService
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -220,9 +218,7 @@ async def _send_task_due_soon_emails() -> None:
                 assignee_ids = {row["assigned_to"] for row in rows if row["assigned_to"]}
                 if not assignee_ids:
                     continue
-                users = (
-                    await db.execute(select(User).where(User.id.in_(assignee_ids)))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(assignee_ids)))).scalars().all()
                 users_by_id = {user.id: user for user in users}
 
                 for row in rows:
@@ -268,9 +264,7 @@ async def _send_calendar_event_due_emails() -> None:
     from app.services.notification_preferences import should_send
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -278,14 +272,10 @@ async def _send_calendar_event_due_emails() -> None:
                 if not rows:
                     continue
 
-                recipient_ids = {
-                    rid for row in rows for rid in (row["assigned_to"], row["created_by"]) if rid
-                }
+                recipient_ids = {rid for row in rows for rid in (row["assigned_to"], row["created_by"]) if rid}
                 if not recipient_ids:
                     continue
-                users = (
-                    await db.execute(select(User).where(User.id.in_(recipient_ids)))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(recipient_ids)))).scalars().all()
                 users_by_id = {user.id: user for user in users}
 
                 for row in rows:
@@ -349,9 +339,7 @@ async def _send_weekly_digest_emails() -> None:
     from app.services.task_service import TaskService
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -370,9 +358,7 @@ async def _send_weekly_digest_emails() -> None:
                 if not by_user:
                     continue
 
-                users = (
-                    await db.execute(select(User).where(User.id.in_(by_user.keys())))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(by_user.keys())))).scalars().all()
 
                 for user in users:
                     try:
@@ -421,15 +407,19 @@ async def _send_trial_ending_emails(now=None) -> int:
     reminded = 0
     async with worker_session() as db:
         orgs = (
-            await db.execute(
-                select(Organisation).where(
-                    Organisation.is_active == True,  # noqa: E712
-                    Organisation.trial_used == False,  # noqa: E712
-                    Organisation.trial_ends_at.is_not(None),
-                    Organisation.trial_ends_at > now,
+            (
+                await db.execute(
+                    select(Organisation).where(
+                        Organisation.is_active == True,  # noqa: E712
+                        Organisation.trial_used == False,  # noqa: E712
+                        Organisation.trial_ends_at.is_not(None),
+                        Organisation.trial_ends_at > now,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         for org in orgs:
             try:

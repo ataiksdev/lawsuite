@@ -25,6 +25,7 @@ table's columns, not just omitted from a hand-written list, so a future
 column named e.g. "google_refresh_token" on a different table would also
 be caught automatically.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -83,7 +84,11 @@ def _cols(model: type, exclude: tuple[str, ...] = ()) -> list[str]:
 
 TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig(
-        "organisations", models.Organisation, update_tracked=True, org_column=None, is_org_itself=True,
+        "organisations",
+        models.Organisation,
+        update_tracked=True,
+        org_column=None,
+        is_org_itself=True,
         # Billing/subscription state and third-party integration
         # connections are owned by whichever environment they were set up
         # in, not portable data -- the desktop install has no Paystack
@@ -95,10 +100,21 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
         # are already excluded via SENSITIVE_COLUMNS; these are their
         # non-secret but equally environment-specific siblings.
         excluded_columns=(
-            "paystack_customer_code", "paystack_subscription_code", "paystack_subscription_email_token",
-            "plan", "trial_ends_at", "trial_used", "feature_flags",
-            "billing_interval", "current_period_end", "plan_expires_at", "plan_expiry_reason",
-            "google_token_expiry", "google_scopes", "drive_webhook_channel_id", "drive_webhook_expires_at",
+            "paystack_customer_code",
+            "paystack_subscription_code",
+            "paystack_subscription_email_token",
+            "plan",
+            "trial_ends_at",
+            "trial_used",
+            "feature_flags",
+            "billing_interval",
+            "current_period_end",
+            "plan_expires_at",
+            "plan_expiry_reason",
+            "google_token_expiry",
+            "google_scopes",
+            "drive_webhook_channel_id",
+            "drive_webhook_expires_at",
         ),
     ),
     # users must be applied before anything that references it by FK
@@ -106,7 +122,9 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     # this list's order (see api/sync.py's apply_changes), so this has to
     # sit near the front, not after the tables that depend on it.
     TableSyncConfig(
-        "users", models.User, update_tracked=True,
+        "users",
+        models.User,
+        update_tracked=True,
         org_column=None,
         org_via_join=(models.OrganisationMember, "id", "user_id", "organisation_id"),
         excluded_columns=("hashed_password", "mfa_backup_codes", "password_reset_token", "invite_token"),
@@ -117,10 +135,14 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig("tasks", models.Task, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
     TableSyncConfig("task_comments", models.TaskComment, update_tracked=True),
     TableSyncConfig("task_watchers", models.TaskWatcher, update_tracked=False, conflict_key=("task_id", "user_id")),
-    TableSyncConfig("task_document_links", models.TaskDocumentLink, update_tracked=False, conflict_key=("task_id", "document_id")),
+    TableSyncConfig(
+        "task_document_links", models.TaskDocumentLink, update_tracked=False, conflict_key=("task_id", "document_id")
+    ),
     TableSyncConfig("matter_documents", models.MatterDocument, update_tracked=True),
     TableSyncConfig(
-        "matter_document_versions", models.MatterDocumentVersion, update_tracked=False,
+        "matter_document_versions",
+        models.MatterDocumentVersion,
+        update_tracked=False,
         org_column=None,
         org_via_join=(models.MatterDocument, "document_id", "id", "organisation_id"),
     ),
@@ -161,7 +183,9 @@ def _row_to_dict(cfg: TableSyncConfig, row: Any) -> dict[str, Any]:
     return {c: getattr(row, c) for c in cols}
 
 
-async def get_changed_rows(db: AsyncSession, cfg: TableSyncConfig, org_id: uuid.UUID, since: datetime | None) -> list[dict[str, Any]]:
+async def get_changed_rows(
+    db: AsyncSession, cfg: TableSyncConfig, org_id: uuid.UUID, since: datetime | None
+) -> list[dict[str, Any]]:
     """All rows for this org, optionally filtered to those touched since `since`."""
     query = _org_scoped_query(cfg, org_id)
     if since is not None:
@@ -183,7 +207,9 @@ async def get_changed_rows(db: AsyncSession, cfg: TableSyncConfig, org_id: uuid.
     return [_row_to_dict(cfg, row) for row in result.scalars().all()]
 
 
-async def get_all_changes(db: AsyncSession, org_id: uuid.UUID, since: datetime | None) -> dict[str, list[dict[str, Any]]]:
+async def get_all_changes(
+    db: AsyncSession, org_id: uuid.UUID, since: datetime | None
+) -> dict[str, list[dict[str, Any]]]:
     return {cfg.name: await get_changed_rows(db, cfg, org_id, since) for cfg in TABLE_REGISTRY}
 
 
@@ -345,7 +371,9 @@ def _row_belongs_to_org(cfg: TableSyncConfig, row: dict[str, Any], org_id: uuid.
     return True
 
 
-async def _recompute_touched_invoices(db: AsyncSession, rows: list[dict[str, Any]], table_name: str, org_id: uuid.UUID) -> None:
+async def _recompute_touched_invoices(
+    db: AsyncSession, rows: list[dict[str, Any]], table_name: str, org_id: uuid.UUID
+) -> None:
     """
     invoice_line_items are synced via generic upsert, which bypasses the
     total-recomputation invoice_service.py normally does on every
@@ -362,8 +390,7 @@ async def _recompute_touched_invoices(db: AsyncSession, rows: list[dict[str, Any
         return
 
     result = await db.execute(
-        select(models.Invoice)
-        .where(models.Invoice.id.in_(invoice_ids), models.Invoice.organisation_id == org_id)
+        select(models.Invoice).where(models.Invoice.id.in_(invoice_ids), models.Invoice.organisation_id == org_id)
     )
     invoices = result.scalars().unique().all()
     service = InvoiceService(db)

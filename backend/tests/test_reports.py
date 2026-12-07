@@ -366,7 +366,6 @@ async def test_download_report_invalid_format(client: AsyncClient):
     assert "Unsupported format" in resp.text
 
 
-
 @pytest.mark.asyncio
 async def test_generate_report_with_filters(client: AsyncClient):
     token = await setup_with_data(client)
@@ -615,9 +614,7 @@ def test_build_doc_requests_inserts_title_and_styles_matter_bullets():
     assert "Documents: 3 added, 1 signed" in bulleted_text
 
     heading_styles = [
-        r["updateParagraphStyle"]["paragraphStyle"]["namedStyleType"]
-        for r in requests
-        if "updateParagraphStyle" in r
+        r["updateParagraphStyle"]["paragraphStyle"]["namedStyleType"] for r in requests if "updateParagraphStyle" in r
     ]
     assert heading_styles.count("HEADING_1") == 1  # the title
     assert heading_styles.count("HEADING_2") == 2  # "Summary" + the one client section

@@ -7,11 +7,12 @@ Routes:
   POST /invoice-payments                — record a manual payment
   GET  /invoice-payments?invoice_id=... — list payments for an invoice
 """
+
 import uuid
 
 from fastapi import APIRouter, Query, status
 
-from app.core.deps import ScopedDB, AdminUser
+from app.core.deps import AdminUser, ScopedDB
 from app.schemas.payment import PaymentCreate, PaymentResponse
 from app.services.invoice_payment_service import InvoicePaymentService
 

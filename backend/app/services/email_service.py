@@ -100,6 +100,7 @@ async def _send(*, to: str, subject: str, html: str) -> None:
 # Invite email
 # ---------------------------------------------------------------------------
 
+
 async def send_invite_email(
     *,
     to: str,
@@ -134,6 +135,7 @@ async def send_invite_email(
 # Password reset email
 # ---------------------------------------------------------------------------
 
+
 async def send_password_reset_email(
     *,
     to: str,
@@ -161,6 +163,7 @@ async def send_password_reset_email(
 # ---------------------------------------------------------------------------
 # Matter update email
 # ---------------------------------------------------------------------------
+
 
 async def send_matter_update_email(
     *,
@@ -193,6 +196,7 @@ async def send_matter_update_email(
 # ---------------------------------------------------------------------------
 # Task assigned email
 # ---------------------------------------------------------------------------
+
 
 async def send_task_assigned_email(
     *,
@@ -227,6 +231,7 @@ async def send_task_assigned_email(
 # ---------------------------------------------------------------------------
 # Document shared email
 # ---------------------------------------------------------------------------
+
 
 async def send_document_shared_email(
     *,
@@ -264,6 +269,7 @@ async def send_document_shared_email(
 # Task due soon email
 # ---------------------------------------------------------------------------
 
+
 async def send_task_due_soon_email(
     *,
     to: str,
@@ -299,6 +305,7 @@ async def send_task_due_soon_email(
 # ---------------------------------------------------------------------------
 # Calendar event due-soon email
 # ---------------------------------------------------------------------------
+
 
 async def send_calendar_event_due_email(
     *,
@@ -337,6 +344,7 @@ async def send_calendar_event_due_email(
 # ---------------------------------------------------------------------------
 # Weekly digest email
 # ---------------------------------------------------------------------------
+
 
 def _digest_section(title: str, tasks: list[dict]) -> str:
     """
@@ -402,6 +410,7 @@ async def send_weekly_digest_email(
 # ---------------------------------------------------------------------------
 # Billing emails
 # ---------------------------------------------------------------------------
+
 
 async def send_payment_failed_email(
     *,

@@ -10,9 +10,7 @@ from app.core.database import Base
 
 class Client(Base):
     __tablename__ = "clients"
-    __table_args__ = (
-        UniqueConstraint("organisation_id", "idempotency_key", name="uq_clients_org_idempotency_key"),
-    )
+    __table_args__ = (UniqueConstraint("organisation_id", "idempotency_key", name="uq_clients_org_idempotency_key"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organisation_id: Mapped[uuid.UUID] = mapped_column(
@@ -30,7 +28,9 @@ class Client(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     # Invoicing
-    client_type: Mapped[str] = mapped_column(String(20), default="individual", nullable=False)  # "individual" | "corporate"
+    client_type: Mapped[str] = mapped_column(
+        String(20), default="individual", nullable=False
+    )  # "individual" | "corporate"
     tin: Mapped[str | None] = mapped_column(String(50))
     vat_registered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     billing_address: Mapped[str | None] = mapped_column(Text)

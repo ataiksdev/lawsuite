@@ -34,6 +34,7 @@ def _webhooks_use_test_db(db_session):
     the real configured database. Same pattern as test_billing.py's Paystack
     webhook tests.
     """
+
     @asynccontextmanager
     async def override_session_local():
         yield db_session

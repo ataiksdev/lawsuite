@@ -9,6 +9,7 @@ token for a ticket via POST /notifications/stream-ticket, then opens the
 EventSource with ?ticket=... — a value that's useless once redeemed (or
 after 30s) even if it leaks somewhere.
 """
+
 import secrets
 import time
 import uuid

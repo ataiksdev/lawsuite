@@ -360,9 +360,7 @@ async def test_cancel_subscription_downgrades_to_free(client: AsyncClient, db_se
     body = resp.json()
     assert body["cancelled"] is True
     assert body["plan"] == "free"
-    mock_instance.subscriptions.disable.assert_awaited_once_with(
-        code="SUB_canceltest", token="EMTOK_canceltest"
-    )
+    mock_instance.subscriptions.disable.assert_awaited_once_with(code="SUB_canceltest", token="EMTOK_canceltest")
 
     result = await db_session.execute(select(Organisation).where(Organisation.id == org_id))
     org = result.scalar_one()
@@ -466,9 +464,7 @@ async def test_webhook_charge_success_activates_plan(client: AsyncClient, db_ses
 
     from app.models.billing_transaction import BillingTransaction
 
-    result = await db_session.execute(
-        select(BillingTransaction).where(BillingTransaction.organisation_id == org_id)
-    )
+    result = await db_session.execute(select(BillingTransaction).where(BillingTransaction.organisation_id == org_id))
     assert len(result.scalars().all()) == 1
 
 
@@ -1078,11 +1074,17 @@ async def test_verify_uses_payment_already_recorded_by_webhook(client: AsyncClie
 
     token = await get_admin_token(client)
     org = (await db_session.execute(select(Organisation))).scalar_one()
-    db_session.add(BillingTransaction(
-        organisation_id=org.id, paystack_reference="ref_from_webhook", plan="firm",
-        billing_interval="annually", amount_kobo=40_000_000, status="success",
-        paid_at=datetime.now(timezone.utc),
-    ))
+    db_session.add(
+        BillingTransaction(
+            organisation_id=org.id,
+            paystack_reference="ref_from_webhook",
+            plan="firm",
+            billing_interval="annually",
+            amount_kobo=40_000_000,
+            status="success",
+            paid_at=datetime.now(timezone.utc),
+        )
+    )
     await db_session.commit()
 
     verify_response = MagicMock()

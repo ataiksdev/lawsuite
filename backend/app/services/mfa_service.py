@@ -224,7 +224,7 @@ class MFAService:
         Short-lived token issued after successful password login when MFA
         is required. Valid for 5 minutes. Used in POST /auth/mfa/validate.
         """
-        from jose import jwt
+        import jwt
 
         expire = datetime.now(timezone.utc) + timedelta(minutes=5)
         payload = {

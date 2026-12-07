@@ -60,7 +60,26 @@ async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
 }
 
 export function AdminSettingsPage() {
-  const { user, organisation, setOrganisation } = useAuthStore();
+  const user = useAuthStore((s) => s.user);
+
+  // Only admins should see this page
+  if (user?.role !== UserRole.ADMIN) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <Settings className="mb-4 h-12 w-12 text-slate-300" />
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Access Denied</h2>
+        <p className="mt-1 text-sm text-slate-500">Only administrators can manage organisation settings.</p>
+      </div>
+    );
+  }
+
+  return <AdminSettingsContent />;
+}
+
+// Hooks live here so they always run in the same order; the role check above
+// used to return early in the middle of them.
+function AdminSettingsContent() {
+  const { organisation, setOrganisation } = useAuthStore();
   const [orgDetails, setOrgDetails] = useState<OrgDetails | null>(null);
   const [orgName, setOrgName] = useState('');
   const [orgTin, setOrgTin] = useState('');
@@ -73,17 +92,6 @@ export function AdminSettingsPage() {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [error, setError] = useState('');
   const logoInputRef = useRef<HTMLInputElement>(null);
-
-  // Only admins should see this page
-  if (user?.role !== UserRole.ADMIN) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <Settings className="mb-4 h-12 w-12 text-slate-300" />
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">Access Denied</h2>
-        <p className="mt-1 text-sm text-slate-500">Only administrators can manage organisation settings.</p>
-      </div>
-    );
-  }
 
   useEffect(() => {
     const load = async () => {

@@ -382,7 +382,9 @@ async def test_delete_task_comment(client: AsyncClient):
     t = await client.post(f"/matters/{matter_id}/tasks", json=TASK_PAYLOAD, headers=headers)
     task_id = t.json()["id"]
 
-    c = await client.post(f"/matters/{matter_id}/tasks/{task_id}/comments", json={"body": "To be deleted"}, headers=headers)
+    c = await client.post(
+        f"/matters/{matter_id}/tasks/{task_id}/comments", json={"body": "To be deleted"}, headers=headers
+    )
     comment_id = c.json()["id"]
 
     resp = await client.delete(f"/matters/{matter_id}/tasks/{task_id}/comments/{comment_id}", headers=headers)

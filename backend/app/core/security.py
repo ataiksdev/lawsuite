@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import jwt
 from cryptography.fernet import Fernet
 from fastapi import Response
-from jose import JWTError, jwt
+from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings

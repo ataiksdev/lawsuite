@@ -182,7 +182,9 @@ async def test_sync_event_to_google(client: AsyncClient):
     from unittest.mock import AsyncMock, patch
 
     try:
-        with patch("app.services.google_calendar_service.GoogleCalendarService.push_event", new=AsyncMock()) as mock_push:
+        with patch(
+            "app.services.google_calendar_service.GoogleCalendarService.push_event", new=AsyncMock()
+        ) as mock_push:
             mock_push.return_value = {"id": "google-event-1", "htmlLink": "https://calendar.google.com/event?eid=1"}
             synced = await client.post(
                 f"/calendar/matters/{matter_id}/events/{event_id}/sync",

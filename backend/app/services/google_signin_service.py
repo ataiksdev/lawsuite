@@ -290,7 +290,7 @@ def _create_provisional_token(user_id: uuid.UUID) -> str:
     """
     from datetime import timedelta
 
-    from jose import jwt
+    import jwt
 
     expire = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(minutes=10)
     return jwt.encode(

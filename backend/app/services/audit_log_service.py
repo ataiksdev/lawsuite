@@ -4,6 +4,7 @@ AuditLogService — writes and reads org-scoped audit entries for admin
 actions that don't fit ActivityLog's matter_id-required shape (deleting a
 client, deleting an invoice that spans zero or several matters).
 """
+
 import uuid
 from datetime import datetime, timezone
 
@@ -41,9 +42,7 @@ class AuditLogService:
         # Don't commit here — caller manages the transaction.
         return entry
 
-    async def list_for_org(
-        self, org_id: uuid.UUID, page: int = 1, page_size: int = 50
-    ) -> tuple[list[AuditLog], int]:
+    async def list_for_org(self, org_id: uuid.UUID, page: int = 1, page_size: int = 50) -> tuple[list[AuditLog], int]:
         count_result = await self.db.execute(
             select(func.count()).select_from(AuditLog).where(AuditLog.organisation_id == org_id)
         )

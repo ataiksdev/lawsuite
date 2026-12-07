@@ -1,39 +1,41 @@
 # backend/app/api/auth.py
-from fastapi import APIRouter, status, Request, Response, File, UploadFile, HTTPException
 import uuid
+
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
-from app.core.deps import AuthUser, AdminUser, DB
-from app.core.upload_validation import validate_upload
-from app.core.config import settings
+
+from app.core.deps import DB, AdminUser, AuthUser
 from app.core.rate_limit import limiter
 from app.core.security import clear_refresh_cookie
-from app.services.auth_service import AuthService
-from app.services.supabase_storage_service import SupabaseStorageService
+from app.core.upload_validation import validate_upload
 from app.schemas.auth import (
+    AcceptInviteRequest,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    InviteRequest,
+    LoginRequest,
+    MemberResponse,
+    NotificationPreferences,
+    OrgResponse,
     RegisterRequest,
     RegisterResponse,
-    LoginRequest,
-    TokenResponse,
-    InviteRequest,
-    AcceptInviteRequest,
-    UpdateMemberRoleRequest,
-    UpdateProfileRequest,
-    NotificationPreferences,
-    UpdateNotificationPreferencesRequest,
-    ChangePasswordRequest,
-    UpdateOrgRequest,
-    ForgotPasswordRequest,
     ResetPasswordRequest,
+    TokenResponse,
+    UpdateMemberRoleRequest,
+    UpdateNotificationPreferencesRequest,
+    UpdateOrgRequest,
+    UpdateProfileRequest,
     UserResponse,
-    MemberResponse,
-    OrgResponse,
 )
+from app.services.auth_service import AuthService
+from app.services.supabase_storage_service import SupabaseStorageService
 
 router = APIRouter()
 
 
 # ─── Registration ─────────────────────────────────────────────────────────────
+
 
 @router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, response: Response, db: DB):
@@ -42,8 +44,12 @@ async def register(payload: RegisterRequest, response: Response, db: DB):
     user, org, tokens = await service.register(payload, response)
     return RegisterResponse(
         user=UserResponse(
-            id=user.id, email=user.email, full_name=user.full_name,
-            role="admin", is_active=user.is_active, is_verified=user.is_verified,
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            role="admin",
+            is_active=user.is_active,
+            is_verified=user.is_verified,
             created_at=user.created_at,
         ),
         organisation=OrgResponse.model_validate(org),
@@ -114,7 +120,9 @@ async def logout(response: Response):
     this session choosing to stop using it."""
     clear_refresh_cookie(response)
 
+
 # ─── Google OAuth sign-in ─────────────────────────────────────────────────────
+
 
 @router.get("/google/login")
 async def google_login(request: Request):
@@ -125,6 +133,7 @@ async def google_login(request: Request):
     On success Google redirects to /auth/google/callback.
     """
     import secrets as _secrets
+
     from app.services.google_signin_service import GoogleSignInService
 
     state = _secrets.token_urlsafe(16)
@@ -146,9 +155,11 @@ async def google_callback(code: str, state: str = "", db: DB = None):
     is set directly on this redirect as an httpOnly cookie (never in the
     URL), which is why the redirect object is built before returning.
     """
-    import json
     import base64
+    import json
+
     from fastapi.responses import RedirectResponse as Redirect
+
     from app.core.security import set_refresh_cookie
     from app.services.google_signin_service import GoogleSignInService
 
@@ -160,17 +171,17 @@ async def google_callback(code: str, state: str = "", db: DB = None):
     if is_new:
         # New user — redirect to onboarding with provisional token. No
         # refresh token involved yet (not a real session until org setup).
-        return Redirect(
-            url=f"{frontend}/?provisional={access_token}#/onboarding"
-        )
+        return Redirect(url=f"{frontend}/?provisional={access_token}#/onboarding")
 
     # Existing user — access token travels in the URL (short-lived, 30 min);
     # refresh token goes on the cookie, set on this exact redirect object.
     token_payload = base64.urlsafe_b64encode(
-        json.dumps({
-            "access_token": access_token,
-            "expires_in": expires_in,
-        }).encode()
+        json.dumps(
+            {
+                "access_token": access_token,
+                "expires_in": expires_in,
+            }
+        ).encode()
     ).decode()
     redirect = Redirect(url=f"{frontend}/?tokens={token_payload}#/login")
     set_refresh_cookie(redirect, refresh_token)
@@ -191,8 +202,9 @@ async def complete_google_signup(payload: CompleteGoogleSignupRequest, response:
     Accepts the provisional_token from the /auth/google/callback redirect.
     Returns full tokens + org details on success.
     """
-    from app.core.security import decode_token
     from fastapi import HTTPException
+
+    from app.core.security import decode_token
 
     try:
         claims = decode_token(payload.provisional_token)
@@ -208,8 +220,12 @@ async def complete_google_signup(payload: CompleteGoogleSignupRequest, response:
 
     return RegisterResponse(
         user=UserResponse(
-            id=user.id, email=user.email, full_name=user.full_name,
-            role="admin", is_active=user.is_active, is_verified=user.is_verified,
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            role="admin",
+            is_active=user.is_active,
+            is_verified=user.is_verified,
             created_at=user.created_at,
         ),
         organisation=OrgResponse.model_validate(org),
@@ -219,8 +235,10 @@ async def complete_google_signup(payload: CompleteGoogleSignupRequest, response:
 
 # ─── MFA ──────────────────────────────────────────────────────────────────────
 
+
 class MFACodeRequest(BaseModel):
     code: str
+
 
 class MFAValidateRequest(BaseModel):
     mfa_token: str
@@ -236,6 +254,7 @@ async def mfa_setup(current_user: AuthUser, db: DB):
     MFA is optional — any role can enable it.
     """
     from app.services.mfa_service import MFAService
+
     service = MFAService(db)
     return await service.setup(current_user.user_id)
 
@@ -247,6 +266,7 @@ async def mfa_verify(payload: MFACodeRequest, current_user: AuthUser, db: DB):
     Returns 8 single-use backup codes — show once, store securely.
     """
     from app.services.mfa_service import MFAService
+
     service = MFAService(db)
     return await service.verify_and_enable(current_user.user_id, payload.code)
 
@@ -259,11 +279,13 @@ async def mfa_validate(request: Request, payload: MFAValidateRequest, response: 
     Submit the mfa_token from /auth/login + the 6-digit TOTP code.
     Returns the access token; the refresh token is set as an httpOnly cookie.
     """
+    import uuid
+
     from sqlalchemy import select
+
     from app.models.user import User
     from app.services.auth_service import _build_tokens
     from app.services.mfa_service import MFAService
-    import uuid
 
     service = MFAService(db)
     claims = MFAService.decode_mfa_pending_token(payload.mfa_token)
@@ -291,6 +313,7 @@ async def mfa_disable(payload: MFACodeRequest, current_user: AuthUser, db: DB):
     Disable MFA. Requires current TOTP code or a backup code to confirm.
     """
     from app.services.mfa_service import MFAService
+
     service = MFAService(db)
     await service.disable(current_user.user_id, payload.code)
 
@@ -301,6 +324,7 @@ async def mfa_regenerate_backup_codes(payload: MFACodeRequest, current_user: Aut
     Regenerate backup codes. Requires current TOTP code. Old codes are invalidated.
     """
     from app.services.mfa_service import MFAService
+
     service = MFAService(db)
     codes = await service.regenerate_backup_codes(current_user.user_id, payload.code)
     return {
@@ -313,7 +337,9 @@ async def mfa_regenerate_backup_codes(payload: MFACodeRequest, current_user: Aut
 async def mfa_status(current_user: AuthUser, db: DB):
     """Return whether MFA is enabled for the current user."""
     from sqlalchemy import select
+
     from app.models.user import User
+
     result = await db.execute(select(User).where(User.id == current_user.user_id))
     user = result.scalar_one()
     return {
@@ -324,11 +350,13 @@ async def mfa_status(current_user: AuthUser, db: DB):
 
 # ─── Current user / profile ───────────────────────────────────────────────────
 
+
 @router.get("/me", response_model=UserResponse)
 async def me(current_user: AuthUser, db: DB):
     """Return the currently authenticated user's profile."""
     from sqlalchemy import select
-    from app.models.user import User, OrganisationMember
+
+    from app.models.user import OrganisationMember, User
 
     result = await db.execute(select(User).where(User.id == current_user.user_id))
     user = result.scalar_one()
@@ -340,9 +368,13 @@ async def me(current_user: AuthUser, db: DB):
     )
     membership = mem_result.scalar_one()
     return UserResponse(
-        id=user.id, email=user.email, full_name=user.full_name,
-        role=membership.role, is_active=user.is_active,
-        is_verified=user.is_verified, created_at=user.created_at,
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=membership.role,
+        is_active=user.is_active,
+        is_verified=user.is_verified,
+        created_at=user.created_at,
     )
 
 
@@ -361,15 +393,14 @@ async def update_notification_preferences(
 ):
     """Update one or more of the current user's email notification preferences."""
     service = AuthService(db)
-    return await service.update_notification_preferences(
-        current_user.user_id, payload.model_dump()
-    )
+    return await service.update_notification_preferences(current_user.user_id, payload.model_dump())
 
 
 @router.patch("/me", response_model=UserResponse)
 async def update_profile(payload: UpdateProfileRequest, current_user: AuthUser, db: DB):
     """Update the current user's name or email."""
     from sqlalchemy import select
+
     from app.models.user import OrganisationMember
 
     service = AuthService(db)
@@ -383,9 +414,13 @@ async def update_profile(payload: UpdateProfileRequest, current_user: AuthUser, 
     )
     membership = mem_result.scalar_one()
     return UserResponse(
-        id=user.id, email=user.email, full_name=user.full_name,
-        role=membership.role, is_active=user.is_active,
-        is_verified=user.is_verified, created_at=user.created_at,
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=membership.role,
+        is_active=user.is_active,
+        is_verified=user.is_verified,
+        created_at=user.created_at,
     )
 
 
@@ -409,6 +444,7 @@ async def logout_everywhere(current_user: AuthUser, db: DB):
 
 
 # ─── Organisation ─────────────────────────────────────────────────────────────
+
 
 @router.get("/organisation", response_model=OrgResponse)
 async def get_organisation(current_user: AuthUser, db: DB):
@@ -474,6 +510,7 @@ async def upload_organisation_logo(
 
 # ─── Member management ────────────────────────────────────────────────────────
 
+
 @router.get("/members", response_model=list[MemberResponse])
 async def list_members(current_user: AuthUser, db: DB):
     """List all members of the current organisation."""
@@ -491,7 +528,6 @@ async def invite(payload: InviteRequest, current_user: AdminUser, db: DB):
         org_id=current_user.org_id,
         invited_by=current_user.user_id,
         # data=payload, org_id=current_user.org_id, invited_by=current_user.user_id,
-
     )
     return {
         "message": f"Invite sent to {user.email}",
@@ -524,7 +560,7 @@ async def update_member_role(
     db: DB,
 ):
     """Change a member's role (admin/member/viewer). Admin only. Cannot change own role."""
-# async def update_member_role(user_id: uuid.UUID, payload: UpdateMemberRoleRequest, current_user: AdminUser, db: DB):
+    # async def update_member_role(user_id: uuid.UUID, payload: UpdateMemberRoleRequest, current_user: AdminUser, db: DB):
     service = AuthService(db)
     member = await service.update_member_role(
         target_user_id=user_id,
@@ -558,20 +594,26 @@ async def invite_check(token: str, db: DB):
     their name/email for display, and the inviting organisation's name/logo so the
     accept-invite screen can show which firm they're joining.
     """
-    from sqlalchemy import select
-    from app.models.user import User, OrganisationMember
-    from app.models.organisation import Organisation
     from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.models.organisation import Organisation
+    from app.models.user import OrganisationMember, User
 
     result = await db.execute(select(User).where(User.invite_token == token))
     user = result.scalar_one_or_none()
 
     if not user:
-        from fastapi import HTTPException, status as http_status
+        from fastapi import HTTPException
+        from fastapi import status as http_status
+
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Invalid invite token")
 
     if user.invite_expires_at and user.invite_expires_at < datetime.now(timezone.utc):
-        from fastapi import HTTPException, status as http_status
+        from fastapi import HTTPException
+        from fastapi import status as http_status
+
         raise HTTPException(status_code=http_status.HTTP_410_GONE, detail="Invite token has expired")
 
     # Same "most recently added membership" heuristic as accept_invite() uses
@@ -613,15 +655,18 @@ async def accept_invite(payload: AcceptInviteRequest, response: Response, db: DB
 async def my_orgs(current_user: AuthUser, db: DB):
     """Return all organisations the current user belongs to, with their role in each."""
     from sqlalchemy import select
-    from app.models.user import OrganisationMember
-    from app.models.organisation import Organisation
 
-    rows = (await db.execute(
-        select(Organisation, OrganisationMember)
-        .join(OrganisationMember, OrganisationMember.organisation_id == Organisation.id)
-        .where(OrganisationMember.user_id == current_user.user_id)
-        .order_by(OrganisationMember.joined_at)
-    )).all()
+    from app.models.organisation import Organisation
+    from app.models.user import OrganisationMember
+
+    rows = (
+        await db.execute(
+            select(Organisation, OrganisationMember)
+            .join(OrganisationMember, OrganisationMember.organisation_id == Organisation.id)
+            .where(OrganisationMember.user_id == current_user.user_id)
+            .order_by(OrganisationMember.joined_at)
+        )
+    ).all()
 
     return [
         {
@@ -648,6 +693,7 @@ async def switch_org(payload: SwitchOrgRequest, current_user: AuthUser, response
     refresh cookie is rotated to match.
     """
     from sqlalchemy import select
+
     from app.models.user import OrganisationMember, User
     from app.services.auth_service import _build_tokens
 
@@ -660,6 +706,7 @@ async def switch_org(payload: SwitchOrgRequest, current_user: AuthUser, response
     membership = result.scalar_one_or_none()
     if not membership:
         from fastapi import HTTPException
+
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of that organisation")
 
     user_result = await db.execute(select(User).where(User.id == current_user.user_id))

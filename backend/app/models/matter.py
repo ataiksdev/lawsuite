@@ -38,9 +38,7 @@ class MatterType(str, enum.Enum):
 
 class Matter(Base):
     __tablename__ = "matters"
-    __table_args__ = (
-        UniqueConstraint("organisation_id", "idempotency_key", name="uq_matters_org_idempotency_key"),
-    )
+    __table_args__ = (UniqueConstraint("organisation_id", "idempotency_key", name="uq_matters_org_idempotency_key"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organisation_id: Mapped[uuid.UUID] = mapped_column(
@@ -82,16 +80,12 @@ class Matter(Base):
     documents: Mapped[list["MatterDocument"]] = relationship(back_populates="matter", cascade="all, delete-orphan")
     emails: Mapped[list["MatterEmail"]] = relationship(back_populates="matter", cascade="all, delete-orphan")
     activity_logs: Mapped[list["ActivityLog"]] = relationship(back_populates="matter", cascade="all, delete-orphan")
-    calendar_events: Mapped[list["CalendarEvent"]] = relationship(
-        back_populates="matter", cascade="all, delete-orphan"
-    )
+    calendar_events: Mapped[list["CalendarEvent"]] = relationship(back_populates="matter", cascade="all, delete-orphan")
     notes: Mapped[list["Note"]] = relationship(back_populates="matter")
     fee_arrangements: Mapped[list["FeeArrangement"]] = relationship(
         back_populates="matter", cascade="all, delete-orphan"
     )
-    disbursements: Mapped[list["Disbursement"]] = relationship(
-        back_populates="matter", cascade="all, delete-orphan"
-    )
+    disbursements: Mapped[list["Disbursement"]] = relationship(back_populates="matter", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
         return f"<Matter id={self.id} ref={self.reference_no} status={self.status}>"

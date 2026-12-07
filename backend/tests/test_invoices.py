@@ -12,7 +12,7 @@ REGISTER = {
     "org_name": "Invoice Test Firm",
     "full_name": "Bola Adewale",
     "email": "bola@invoicetest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -78,6 +78,36 @@ async def test_draft_invoice_spans_multiple_matters_and_matterless_line(client: 
     listing = await client.get(f"/invoices?matter_id={matter_a_id}", headers=headers)
     assert listing.status_code == 200
     assert any(inv["id"] == body["id"] for inv in listing.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_create_invoice_defaults_due_date_to_net_30_when_omitted(client: AsyncClient):
+    """A due_date-less invoice can never be caught by the overdue sweep
+    (it explicitly skips NULL due dates) — so new invoices always get a
+    concrete one unless the caller picks their own."""
+    token, client_id, _matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = await client.post("/invoices", json={"client_id": client_id}, headers=headers)
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["issue_date"] == date.today().isoformat()
+    assert body["due_date"] == (date.today() + timedelta(days=30)).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_create_invoice_respects_explicit_due_date(client: AsyncClient):
+    token, client_id, _matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    explicit_due = (date.today() + timedelta(days=7)).isoformat()
+
+    resp = await client.post(
+        "/invoices",
+        json={"client_id": client_id, "due_date": explicit_due},
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    assert resp.json()["due_date"] == explicit_due
 
 
 @pytest.mark.asyncio

@@ -8,6 +8,7 @@ from sqlalchemy.pool import NullPool
 from app import models as _models  # noqa: F401
 from app.core.config import settings
 from app.core.database import Base, get_db
+from app.core.rate_limit import limiter
 from app.main import app as main_app
 from unittest.mock import MagicMock, patch
 
@@ -38,6 +39,16 @@ def force_resend_backend(monkeypatch):
     monkeypatch.setattr(settings, "smtp_user", "")
     monkeypatch.setattr(settings, "smtp_password", "")
     monkeypatch.setattr(settings, "resend_api_key", "test-resend-key")
+
+
+@pytest_asyncio.fixture(autouse=True)
+def disable_rate_limiting(monkeypatch):
+    """
+    Tests hammer /auth/login and friends far faster than a real client would
+    (e.g. test_role_permissions.py logs in many users back-to-back) — without
+    this they'd start intermittently hitting the real rate limits and flake.
+    """
+    monkeypatch.setattr(limiter, "enabled", False)
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -99,7 +110,11 @@ async def client(db_session: AsyncSession) -> AsyncClient:
 
     async with AsyncClient(
         transport=ASGITransport(app=main_app),
-        base_url="http://test",
+        # https, not http: the refresh-token cookie is Secure-flagged, and
+        # httpx's cookie jar (like a real browser) won't send a Secure
+        # cookie back over a plain-http origin — ASGITransport never makes
+        # a real network call either way, so the scheme here is free to pick.
+        base_url="https://test",
     ) as ac:
         yield ac
 

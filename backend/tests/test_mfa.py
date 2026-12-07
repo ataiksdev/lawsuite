@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "MFA Test Firm",
     "full_name": "Adaeze Okafor",
     "email": "adaeze@mfatest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

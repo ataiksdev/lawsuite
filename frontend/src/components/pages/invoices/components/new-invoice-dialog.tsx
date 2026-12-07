@@ -14,6 +14,12 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
+function defaultDueDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  return d.toISOString().slice(0, 10);
+}
+
 interface NewInvoiceDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,7 +44,7 @@ export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: New
   useEffect(() => {
     if (open) {
       setClientId('');
-      setDueDate('');
+      setDueDate(defaultDueDate());
       setIsBillOfCharges(false);
       setError(null);
       idempotencyKeyRef.current = crypto.randomUUID();
@@ -97,8 +103,9 @@ export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: New
             {error && <p className="text-sm text-red-500">{error}</p>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="invoice-due-date">Due Date (optional)</Label>
+            <Label htmlFor="invoice-due-date">Due Date</Label>
             <Input id="invoice-due-date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Defaults to 30 days from issue — clear it to leave undated.</p>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={isBillOfCharges} onCheckedChange={(v) => setIsBillOfCharges(!!v)} />

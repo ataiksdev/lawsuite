@@ -28,9 +28,11 @@ from fastapi import APIRouter, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from app.core.deps import DB, AuthUser
+from app.core.config import settings
+from app.core.deps import DB, AuthUser, SSEUser
 from app.models.notification import Notification
 from app.services.notification_service import NotificationService
+from app.services.stream_ticket_service import mint_ticket
 
 router = APIRouter()
 
@@ -99,8 +101,19 @@ async def unread_count(current_user: AuthUser, db: DB):
 # ─── SSE stream ───────────────────────────────────────────────────────────────
 
 
+@router.post("/stream-ticket", response_model=dict)
+async def stream_ticket(current_user: AuthUser):
+    """
+    Mint a short-lived, single-use ticket for the SSE stream below. Called
+    once per connection attempt — the ticket is consumed (and unusable
+    again) the moment the stream connects.
+    """
+    ticket = await mint_ticket(current_user.user_id, current_user.org_id, current_user.role)
+    return {"ticket": ticket, "expires_in": settings.stream_ticket_ttl_seconds}
+
+
 @router.get("/stream")
-async def notification_stream(current_user: AuthUser, db: DB):
+async def notification_stream(current_user: SSEUser, db: DB):
     """
     Server-Sent Events stream for real-time notification delivery.
 

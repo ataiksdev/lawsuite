@@ -16,7 +16,7 @@ REGISTER = {
     "org_name": "Doc Permissions Firm",
     "full_name": "Femi Adisa",
     "email": "femi@docpermtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 LINK_PAYLOAD = {

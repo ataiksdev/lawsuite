@@ -20,7 +20,7 @@ REGISTER = {
     "org_name": "Google Auth Test Firm",
     "full_name": "Chibuzor Nwosu",
     "email": "chibuzor@googletest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 # Simulated Google userinfo payload

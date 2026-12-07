@@ -14,10 +14,11 @@
 import { useEffect, useRef } from 'react';
 import { useNotificationStore } from '@/components/layout/app-shell';
 import { useAuthStore } from '@/lib/auth-store';
-import { listNotifications, type BackendNotification } from '@/lib/api/notifications';
-import apiClient from '@/lib/api-client';
+import { listNotifications, getStreamTicket, type BackendNotification } from '@/lib/api/notifications';
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// Same-origin in production/preview (see vercel.json's /api/* rewrite);
+// local `next dev` without `vercel dev` still needs the direct backend URL.
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 export function useNotificationsSSE() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -39,14 +40,30 @@ export function useNotificationsSSE() {
       .then((notifications) => setNotifications(mapAll(notifications)))
       .catch(() => {/* non-fatal */});
 
-    function connect() {
-      const token = apiClient.getAccessToken();
-      if (!token) return;
+    function scheduleReconnect() {
+      // Exponential backoff: 2s, 4s, 8s … capped at 60s
+      const delay = Math.min(2000 * 2 ** retryCountRef.current, 60_000);
+      retryCountRef.current += 1;
+      retryTimeoutRef.current = setTimeout(() => {
+        if (isAuthenticated) connect();
+      }, delay);
+    }
 
-      // EventSource doesn't support custom headers, so we pass the token
-      // as a query param. The backend's get_current_user reads it.
-      const url = `${BASE_URL}/notifications/stream?token=${encodeURIComponent(token)}`;
-      const es = new EventSource(url, { withCredentials: true });
+    async function connect() {
+      // Tickets are single-use and short-lived (30s) — mint a fresh one for
+      // every connection attempt, including reconnects. EventSource can't
+      // send an Authorization header, so this replaces passing the real
+      // access token in the URL (which would land in access/proxy logs).
+      let ticket: string;
+      try {
+        ticket = (await getStreamTicket()).ticket;
+      } catch {
+        scheduleReconnect(); // not authenticated (yet) or backend unreachable
+        return;
+      }
+
+      const url = `${BASE_URL}/notifications/stream?ticket=${encodeURIComponent(ticket)}`;
+      const es = new EventSource(url);
       esRef.current = es;
 
       es.addEventListener('notification', (e: MessageEvent) => {
@@ -73,12 +90,7 @@ export function useNotificationsSSE() {
       es.onerror = () => {
         es.close();
         esRef.current = null;
-        // Exponential backoff: 2s, 4s, 8s … capped at 60s
-        const delay = Math.min(2000 * 2 ** retryCountRef.current, 60_000);
-        retryCountRef.current += 1;
-        retryTimeoutRef.current = setTimeout(() => {
-          if (isAuthenticated) connect();
-        }, delay);
+        scheduleReconnect();
       };
     }
 
@@ -91,11 +103,6 @@ export function useNotificationsSSE() {
     };
   }, [isAuthenticated]);  // eslint-disable-line react-hooks/exhaustive-deps
 }
-
-// ── Token-in-query-param support ─────────────────────────────────────────────
-// The FastAPI deps.py reads Authorization: Bearer … but EventSource can't set
-// custom headers. We need a tiny extra dependency in the backend to also accept
-// a `?token=` query param for SSE routes.  See: app/core/deps.py patch below.
 
 // ── Mapping helpers ───────────────────────────────────────────────────────────
 

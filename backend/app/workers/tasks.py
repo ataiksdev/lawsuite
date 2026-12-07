@@ -180,6 +180,7 @@ async def _renew_expiring_channels() -> None:
                     org_id=org.id,
                     channel_id=channel["id"],
                     expires_at=expires_at,
+                    channel_token=channel.get("token"),
                 )
             except Exception:
                 pass  # Log and continue — don't let one failure block others

@@ -6,7 +6,7 @@ REGISTER = {
     "org_name": "Disbursement Test Firm",
     "full_name": "Ifeoma Eze",
     "email": "ifeoma@disbtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

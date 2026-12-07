@@ -103,7 +103,7 @@ export async function getReport(reportId: string) {
 
 export async function downloadReportHtml(reportId: string): Promise<string> {
   const token = apiClient.getAccessToken();
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || '/api';
   const url = `${baseUrl}/reports/${reportId}/download?format=html`;
   
   const res = await fetch(url, {

@@ -4,6 +4,17 @@ from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+
+def _validate_password_strength(v: str) -> str:
+    if not any(c.isupper() for c in v):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("Password must contain at least one digit")
+    if not any(not c.isalnum() for c in v):
+        raise ValueError("Password must contain at least one special character")
+    return v
+
+
 # ─── Register ────────────────────────────────────────────────────────────────
 
 
@@ -16,11 +27,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
     @field_validator("org_name")
     @classmethod
@@ -37,17 +44,14 @@ class LoginRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """
+    Deliberately has no refresh_token field — it must never appear in a
+    JSON body. Refresh tokens travel only as an httpOnly cookie, set
+    directly on the Response by app.core.security.set_refresh_cookie.
+    """
     access_token: str
-    refresh_token: str
     token_type: str = "bearer"
     expires_in: int
-
-
-# ─── Refresh ─────────────────────────────────────────────────────────────────
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
 
 
 # ─── Invite ──────────────────────────────────────────────────────────────────
@@ -69,11 +73,7 @@ class AcceptInviteRequest(BaseModel):
     def password_strength(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
 
 # ─── Member management ────────────────────────────────────────────────────────
@@ -115,11 +115,7 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
 # ─── Password reset ──────────────────────────────────────────────────────────
 
@@ -134,11 +130,7 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
 # ─── Organisation management ─────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from cryptography.fernet import Fernet
+from fastapi import Response
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
@@ -25,24 +26,26 @@ def verify_password(plain: str, hashed: str) -> bool:
 # ─── JWT ─────────────────────────────────────────────────────────────────────
 
 
-def create_access_token(subject: str, org_id: str, role: str) -> str:
+def create_access_token(subject: str, org_id: str, role: str, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
         "sub": subject,
         "org_id": org_id,
         "role": role,
         "type": "access",
+        "tv": token_version,
         "exp": expire,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def create_refresh_token(subject: str, org_id: str) -> str:
+def create_refresh_token(subject: str, org_id: str, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
     payload = {
         "sub": subject,
         "org_id": org_id,
         "type": "refresh",
+        "tv": token_version,
         "exp": expire,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
@@ -57,6 +60,33 @@ def decode_token(token: str) -> dict[str, Any]:
         )
     except JWTError as e:
         raise ValueError(f"Invalid token: {e}") from e
+
+
+# ─── Refresh-token cookie ──────────────────────────────────────────────────
+#
+# Same-origin only: the frontend proxies /api/* to this backend (see
+# frontend/vercel.json), so the browser only ever talks to its own origin —
+# no Domain attribute (an explicit one naming this backend's own host would
+# be rejected as a mismatch against the origin the browser actually used),
+# SameSite=Lax is enough (classic cross-site CSRF already can't carry a Lax
+# cookie on a state-changing POST), Path=/ since this backend has no
+# visibility into the /api prefix Vercel strips before forwarding.
+
+
+def set_refresh_cookie(response: Response, refresh_token: str) -> None:
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 86400,
+        path="/",
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie("refresh_token", path="/")
 
 
 # ─── Encryption (for OAuth tokens at rest) ───────────────────────────────────

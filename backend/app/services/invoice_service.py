@@ -247,6 +247,9 @@ class InvoiceService:
 
         client = await self._validate_client(data.client_id, org_id)
         issue_date = data.issue_date or date.today()
+        # Default to net-30 when omitted so the overdue sweep (below) can
+        # ever flag this invoice — it explicitly skips NULL due dates.
+        due_date = data.due_date or (issue_date + timedelta(days=30))
 
         wht_enabled = data.wht_enabled
         if wht_enabled is None:
@@ -261,7 +264,7 @@ class InvoiceService:
             number=None,
             status=InvoiceStatus.draft,
             issue_date=issue_date,
-            due_date=data.due_date,
+            due_date=due_date,
             currency=data.currency,
             vat_enabled=data.vat_enabled,
             wht_enabled=wht_enabled,

@@ -10,7 +10,7 @@ REGISTER = {
     "org_name": "Sync Test Firm",
     "full_name": "Chidinma Eze",
     "email": "chidinma@synctest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -146,7 +146,7 @@ async def test_apply_accepts_timestamps_as_fetched_from_changes(client: AsyncCli
             "org_name": "Sync Test Firm 2",
             "full_name": "Amara Obi",
             "email": "amara@synctest.ng",
-            "password": "TestPass123",
+            "password": "TestPass123!",
         },
     )
     dest_body = dest_reg.json()
@@ -202,7 +202,7 @@ async def test_apply_accepts_date_only_fields_as_fetched_from_changes(client: As
             "org_name": "Sync Test Firm 3",
             "full_name": "Chike Nwosu",
             "email": "chike@synctest.ng",
-            "password": "TestPass123",
+            "password": "TestPass123!",
         },
     )
     dest_body = dest_reg.json()

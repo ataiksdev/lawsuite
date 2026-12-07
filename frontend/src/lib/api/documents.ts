@@ -192,8 +192,8 @@ export async function uploadDocumentToDrive(
     return mockUploadDocument(matterId, file, docType, label, documentName) as unknown as BackendDocument;
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-  const token = localStorage.getItem('lawsuite_access_token');
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+  const token = apiClient.getAccessToken();
 
   const formData = new FormData();
   formData.append('file', file);
@@ -252,8 +252,8 @@ export async function uploadFirmTemplate(
     return mockUploadTemplate(file, templateName);
   }
 
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-  const token = localStorage.getItem('lawsuite_access_token');
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+  const token = apiClient.getAccessToken();
 
   const formData = new FormData();
   formData.append('file', file);

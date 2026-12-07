@@ -19,7 +19,7 @@ REGISTER = {
     "org_name": "Reminder Test Firm",
     "full_name": "Bola Adeyemi",
     "email": "bola@remindertest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

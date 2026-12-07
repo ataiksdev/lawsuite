@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Admin Test Firm",
     "full_name": "Sola Ade",
     "email": "sola@admintest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -163,15 +163,15 @@ async def test_change_password(client: AsyncClient):
     resp = await client.post(
         "/auth/me/change-password",
         json={
-            "current_password": "TestPass123",
-            "new_password": "NewPass456",
+            "current_password": "TestPass123!",
+            "new_password": "NewPass456!",
         },
         headers=headers,
     )
     assert resp.status_code == 204
 
     # Can login with new password
-    login = await client.post("/auth/login", json={"email": REGISTER["email"], "password": "NewPass456"})
+    login = await client.post("/auth/login", json={"email": REGISTER["email"], "password": "NewPass456!"})
     assert login.status_code == 200
 
 
@@ -184,7 +184,7 @@ async def test_change_password_wrong_current(client: AsyncClient):
         "/auth/me/change-password",
         json={
             "current_password": "WrongPass999",
-            "new_password": "NewPass456",
+            "new_password": "NewPass456!",
         },
         headers=headers,
     )

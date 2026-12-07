@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, DateTime, Boolean, ForeignKey, Enum as SAEnum, Text
+from sqlalchemy import String, DateTime, Boolean, ForeignKey, Enum as SAEnum, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 import enum
@@ -49,6 +49,12 @@ class User(Base):
     # Password reset flow
     password_reset_token: Mapped[str | None] = mapped_column(String(255), unique=True)
     password_reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Bumped on password change / "log out everywhere". Embedded as the "tv"
+    # claim in every access/refresh token minted for this user — a mismatch
+    # on /auth/refresh means the token predates the bump and is rejected,
+    # since refresh tokens otherwise have no server-side revocation list.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=datetime.utcnow, nullable=False

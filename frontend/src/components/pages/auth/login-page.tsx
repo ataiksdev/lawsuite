@@ -18,7 +18,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { navigate } from '@/lib/router';
 import { mockUsers, mockOrganisation } from '@/lib/mock-data';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 const DEMO_MODE_ENABLED = process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === 'true';
 

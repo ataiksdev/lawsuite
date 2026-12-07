@@ -1,10 +1,13 @@
 # backend/app/api/auth.py
-from fastapi import APIRouter, status, Request, File, UploadFile, HTTPException
+from fastapi import APIRouter, status, Request, Response, File, UploadFile, HTTPException
 import uuid
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from app.core.deps import AuthUser, AdminUser, DB
 from app.core.upload_validation import validate_upload
+from app.core.config import settings
+from app.core.rate_limit import limiter
+from app.core.security import clear_refresh_cookie
 from app.services.auth_service import AuthService
 from app.services.supabase_storage_service import SupabaseStorageService
 from app.schemas.auth import (
@@ -12,7 +15,6 @@ from app.schemas.auth import (
     RegisterResponse,
     LoginRequest,
     TokenResponse,
-    RefreshRequest,
     InviteRequest,
     AcceptInviteRequest,
     UpdateMemberRoleRequest,
@@ -34,10 +36,10 @@ router = APIRouter()
 # ─── Registration ─────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
-async def register(payload: RegisterRequest, db: DB):
+async def register(payload: RegisterRequest, response: Response, db: DB):
     """Create a new organisation and admin user. Returns tokens immediately."""
     service = AuthService(db)
-    user, org, tokens = await service.register(payload)
+    user, org, tokens = await service.register(payload, response)
     return RegisterResponse(
         user=UserResponse(
             id=user.id, email=user.email, full_name=user.full_name,
@@ -50,7 +52,8 @@ async def register(payload: RegisterRequest, db: DB):
 
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
-async def forgot_password(payload: ForgotPasswordRequest, db: DB):
+@limiter.limit("3/minute")
+async def forgot_password(request: Request, payload: ForgotPasswordRequest, db: DB):
     """Initiate password reset flow. Prints link to console."""
     service = AuthService(db)
     await service.forgot_password(payload)
@@ -65,16 +68,18 @@ async def reset_password(payload: ResetPasswordRequest, db: DB):
 
 
 @router.post("/login", response_model=dict)
-async def login(payload: LoginRequest, db: DB):
+@limiter.limit("5/minute")
+async def login(request: Request, payload: LoginRequest, response: Response, db: DB):
     """Authenticate with email + password.
     If MFA is enabled: returns {mfa_required: true, mfa_token: "..."}.
     Frontend must call POST /auth/mfa/validate with the mfa_token and TOTP code.
 
-    If MFA is not enabled: returns standard TokenResponse fields.
+    If MFA is not enabled: returns standard TokenResponse fields. The refresh
+    token itself never appears in the body — it's set as an httpOnly cookie.
     """
 
     service = AuthService(db)
-    user, org, token_or_mfa, mfa_required = await service.login(payload)
+    user, org, token_or_mfa, mfa_required = await service.login(payload, response)
 
     if mfa_required:
         return {
@@ -85,17 +90,29 @@ async def login(payload: LoginRequest, db: DB):
     return {
         "mfa_required": False,
         "access_token": token_or_mfa.access_token,
-        "refresh_token": token_or_mfa.refresh_token,
         "token_type": "bearer",
         "expires_in": token_or_mfa.expires_in,
     }
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(payload: RefreshRequest, db: DB):
-    """Exchange a valid refresh token for a new token pair."""
+async def refresh(request: Request, response: Response, db: DB):
+    """Exchange the refresh-token cookie for a new access token (and rotates
+    the refresh cookie). No request body — the refresh token travels only
+    as the httpOnly `refresh_token` cookie set by /auth/login et al."""
+    refresh_token = request.cookies.get("refresh_token")
+    if not refresh_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh token cookie present")
     service = AuthService(db)
-    return await service.refresh(payload)
+    return await service.refresh(refresh_token, response)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(response: Response):
+    """Clear the refresh-token cookie for this browser. Does not revoke the
+    token server-side (see /auth/logout-everywhere for that) — it's just
+    this session choosing to stop using it."""
+    clear_refresh_cookie(response)
 
 # ─── Google OAuth sign-in ─────────────────────────────────────────────────────
 
@@ -125,33 +142,39 @@ async def google_callback(code: str, state: str = "", db: DB = None):
       /login?tokens=<base64-encoded-json>   — existing user, login complete
       /onboarding?provisional=<token>       — new user, needs org setup
 
-    The frontend decodes the tokens and stores them in localStorage.
+    The frontend decodes the access token from the URL; the refresh token
+    is set directly on this redirect as an httpOnly cookie (never in the
+    URL), which is why the redirect object is built before returning.
     """
     import json
     import base64
     from fastapi.responses import RedirectResponse as Redirect
+    from app.core.security import set_refresh_cookie
     from app.services.google_signin_service import GoogleSignInService
 
     service = GoogleSignInService(db)
-    user, org, tokens, is_new = await service.exchange_code_and_login(code, state)
+    user, org, access_token, refresh_token, expires_in, is_new = await service.exchange_code_and_login(code, state)
 
     frontend = __import__("app.core.config", fromlist=["settings"]).settings.frontend_url
 
     if is_new:
-        # New user — redirect to onboarding with provisional token
+        # New user — redirect to onboarding with provisional token. No
+        # refresh token involved yet (not a real session until org setup).
         return Redirect(
-            url=f"{frontend}/?provisional={tokens.access_token}#/onboarding"
+            url=f"{frontend}/?provisional={access_token}#/onboarding"
         )
 
-    # Existing user — encode tokens in redirect
+    # Existing user — access token travels in the URL (short-lived, 30 min);
+    # refresh token goes on the cookie, set on this exact redirect object.
     token_payload = base64.urlsafe_b64encode(
         json.dumps({
-            "access_token": tokens.access_token,
-            "refresh_token": tokens.refresh_token,
-            "expires_in": tokens.expires_in,
+            "access_token": access_token,
+            "expires_in": expires_in,
         }).encode()
     ).decode()
-    return Redirect(url=f"{frontend}/?tokens={token_payload}#/login")
+    redirect = Redirect(url=f"{frontend}/?tokens={token_payload}#/login")
+    set_refresh_cookie(redirect, refresh_token)
+    return redirect
 
 
 class CompleteGoogleSignupRequest(BaseModel):
@@ -160,7 +183,7 @@ class CompleteGoogleSignupRequest(BaseModel):
 
 
 @router.post("/google/complete-signup", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
-async def complete_google_signup(payload: CompleteGoogleSignupRequest, db: DB):
+async def complete_google_signup(payload: CompleteGoogleSignupRequest, response: Response, db: DB):
     """
     Complete org creation for new Google OAuth users.
     Called from the onboarding page after the user enters their firm name.
@@ -181,7 +204,7 @@ async def complete_google_signup(payload: CompleteGoogleSignupRequest, db: DB):
 
     user_id = uuid.UUID(claims["sub"])
     service = __import__("app.services.google_signin_service", fromlist=["GoogleSignInService"]).GoogleSignInService(db)
-    user, org, tokens = await service.complete_signup(user_id, payload.org_name)
+    user, org, tokens = await service.complete_signup(user_id, payload.org_name, response)
 
     return RegisterResponse(
         user=UserResponse(
@@ -229,15 +252,17 @@ async def mfa_verify(payload: MFACodeRequest, current_user: AuthUser, db: DB):
 
 
 @router.post("/mfa/validate", response_model=dict)
-async def mfa_validate(payload: MFAValidateRequest, db: DB):
+@limiter.limit("5/minute")
+async def mfa_validate(request: Request, payload: MFAValidateRequest, response: Response, db: DB):
     """
     Step 2 of login when MFA is required.
     Submit the mfa_token from /auth/login + the 6-digit TOTP code.
-    Returns full access + refresh tokens on success.
+    Returns the access token; the refresh token is set as an httpOnly cookie.
     """
+    from sqlalchemy import select
+    from app.models.user import User
+    from app.services.auth_service import _build_tokens
     from app.services.mfa_service import MFAService
-    from app.core.security import create_access_token, create_refresh_token
-    from app.core.config import settings as cfg
     import uuid
 
     service = MFAService(db)
@@ -248,11 +273,14 @@ async def mfa_validate(payload: MFAValidateRequest, db: DB):
 
     await service.validate_login_code(user_id, payload.code)
 
+    user_result = await db.execute(select(User).where(User.id == user_id))
+    user = user_result.scalar_one()
+    tokens = _build_tokens(user_id, org_id, role, user.token_version, response)
+
     return {
-        "access_token": create_access_token(str(user_id), str(org_id), role),
-        "refresh_token": create_refresh_token(str(user_id), str(org_id)),
+        "access_token": tokens.access_token,
         "token_type": "bearer",
-        "expires_in": cfg.access_token_expire_minutes * 60,
+        "expires_in": tokens.expires_in,
         "mfa_required": False,
     }
 
@@ -366,6 +394,18 @@ async def change_password(payload: ChangePasswordRequest, current_user: AuthUser
     """Change the current user's password."""
     service = AuthService(db)
     await service.change_password(current_user.user_id, payload)
+
+
+@router.post("/logout-everywhere", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_everywhere(current_user: AuthUser, db: DB):
+    """
+    Revoke every other refresh token for the current user (e.g. "I think my
+    account is compromised" / signing out of a lost device). Takes effect on
+    each session's next /auth/refresh call — an already-issued access token
+    still works until its own (short) expiry.
+    """
+    service = AuthService(db)
+    await service.logout_everywhere(current_user.user_id)
 
 
 # ─── Organisation ─────────────────────────────────────────────────────────────
@@ -562,10 +602,10 @@ async def invite_check(token: str, db: DB):
 
 
 @router.post("/accept-invite", response_model=TokenResponse)
-async def accept_invite(payload: AcceptInviteRequest, db: DB):
+async def accept_invite(payload: AcceptInviteRequest, response: Response, db: DB):
     """Accept an invite token, set password, and log in immediately."""
     service = AuthService(db)
-    _, _, tokens = await service.accept_invite(payload)
+    _, _, tokens = await service.accept_invite(payload, response)
     return tokens
 
 
@@ -601,13 +641,14 @@ class SwitchOrgRequest(BaseModel):
 
 
 @router.post("/switch-org", response_model=TokenResponse)
-async def switch_org(payload: SwitchOrgRequest, current_user: AuthUser, db: DB):
+async def switch_org(payload: SwitchOrgRequest, current_user: AuthUser, response: Response, db: DB):
     """
     Issue a new token pair scoped to a different organisation the user belongs to.
-    The frontend replaces its stored tokens with the response.
+    The frontend replaces its stored access token with the response; the
+    refresh cookie is rotated to match.
     """
     from sqlalchemy import select
-    from app.models.user import OrganisationMember
+    from app.models.user import OrganisationMember, User
     from app.services.auth_service import _build_tokens
 
     result = await db.execute(
@@ -621,4 +662,7 @@ async def switch_org(payload: SwitchOrgRequest, current_user: AuthUser, db: DB):
         from fastapi import HTTPException
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of that organisation")
 
-    return _build_tokens(current_user.user_id, payload.org_id, membership.role.value)
+    user_result = await db.execute(select(User).where(User.id == current_user.user_id))
+    user = user_result.scalar_one()
+
+    return _build_tokens(current_user.user_id, payload.org_id, membership.role.value, user.token_version, response)

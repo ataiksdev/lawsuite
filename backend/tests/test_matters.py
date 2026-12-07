@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Matter Test Firm",
     "full_name": "Chidi Okeke",
     "email": "chidi@mattertest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 CLIENT_PAYLOAD = {"name": "Test Client Ltd", "email": "tc@test.ng"}

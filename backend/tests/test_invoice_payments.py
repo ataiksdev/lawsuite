@@ -6,14 +6,14 @@ REGISTER = {
     "org_name": "Payment Test Firm",
     "full_name": "Kemi Afolabi",
     "email": "kemi@paytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 OTHER_REGISTER = {
     "org_name": "Other Payment Firm",
     "full_name": "Ngozi Chukwu",
     "email": "ngozi@otherpaytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

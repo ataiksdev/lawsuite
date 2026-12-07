@@ -10,7 +10,7 @@ REGISTER = {
     "org_name": "Calendar Test Firm",
     "full_name": "Lara Okafor",
     "email": "lara@calendar.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

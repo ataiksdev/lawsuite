@@ -344,13 +344,13 @@ export function RegisterPage() {
                 />
                 <Label htmlFor="agree-terms" className="text-xs leading-relaxed text-slate-600 dark:text-slate-400 cursor-pointer">
                   I agree to the{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium cursor-pointer">
+                  <a href="#/terms" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Terms of Service
-                  </span>{' '}
+                  </a>{' '}
                   and{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium cursor-pointer">
+                  <a href="#/privacy" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Privacy Policy
-                  </span>
+                  </a>
                 </Label>
               </div>
               {errors.agreeTerms && (

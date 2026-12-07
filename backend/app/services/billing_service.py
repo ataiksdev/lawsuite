@@ -516,7 +516,10 @@ class BillingService:
                 detail=f"Paystack verification failed: {response.message}",
             )
 
-        data = response.data
+        # pypaystack2 sets .data to None when Paystack's JSON doesn't fit its
+        # model (it doesn't for subscription charges), so read the raw JSON.
+        raw = getattr(response, "raw", None)
+        data = raw.get("data") if isinstance(raw, dict) and raw.get("data") else response.data
         payment_status = str(_read_value(data, "status") or "").lower().split(".")[-1]
         if payment_status != "success":
             logger.warning("verify %s rejected: Paystack status=%r", reference, _read_value(data, "status"))

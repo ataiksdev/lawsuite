@@ -343,8 +343,8 @@ export function LandingPage() {
             <button onClick={() => scrollToSection('features')} className="hover:text-primary transition-colors">Features</button>
             <button onClick={() => scrollToSection('impact')} className="hover:text-primary transition-colors">Impact</button>
             <button onClick={() => scrollToSection('pricing')} className="hover:text-primary transition-colors">Pricing</button>
-            <a href="#privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
-            <a href="#terms" className="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="#/privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="#/terms" className="hover:text-primary transition-colors">Terms of Service</a>
           </nav>
           <span>&copy; {new Date().getFullYear()} Lawmate. All rights reserved.</span>
         </footer>

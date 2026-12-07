@@ -17,6 +17,7 @@ import { UnauthenticatedLayout } from './unauthenticated-layout';
 import { useAuthStore } from '@/lib/auth-store';
 import { navigate } from '@/lib/router';
 import apiClient, { ApiClientError } from '@/lib/api-client';
+import { LegalNotice } from '@/components/legal/legal-notice';
 
 interface BackendAuthUser {
   id: string;
@@ -171,6 +172,8 @@ export function OnboardingPage() {
                 </>
               )}
             </Button>
+
+            <LegalNotice action="creating your workspace" />
           </form>
         </CardContent>
       </Card>

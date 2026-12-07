@@ -15,6 +15,7 @@ import { ForgotPasswordPage } from '@/components/pages/auth/forgot-password-page
 import { ResetPasswordPage } from '@/components/pages/auth/reset-password-page';
 import { OnboardingPage } from '@/components/pages/auth/onboarding-page';
 import { LandingPage } from '@/components/pages/landing/landing-page';
+import { LegalPage, isLegalPath } from '@/components/pages/legal/legal-page';
 
 // Dashboard Page
 import { DashboardPage } from '@/components/pages/dashboard/dashboard-page';
@@ -219,6 +220,11 @@ export default function Home() {
       }
     }
   }, []);
+
+  // Terms and Privacy are public and readable whether or not you are signed in
+  if (isLegalPath(currentRoute)) {
+    return <LegalPage path={currentRoute} />;
+  }
 
   // If on an auth route or not authenticated, show auth pages
   if (!isAuthenticated || isAuthRoute(currentRoute)) {

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { PLANS, formatNaira, planPrice } from '@/lib/plans';
 
 const FEATURES = [
   {
@@ -278,69 +279,46 @@ export function LandingPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-            {/* Starter */}
-            <Card className="flex flex-col">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Starter</p>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground mt-1">
-                    Free <span className="text-[13px] font-normal text-muted-foreground">/ forever</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">Perfect for solo practitioners and independent legal consultants getting started.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>1 seat</CheckItem>
-                  <CheckItem>Up to 5 active matters</CheckItem>
-                  <CheckItem>Notes, tasks, calendar &amp; invoicing</CheckItem>
-                </ul>
-                <Button variant="secondary" className="w-full" onClick={() => navigate('/register')}>Get Started Free</Button>
-              </CardContent>
-            </Card>
-
-            {/* Professional */}
-            <Card className="flex flex-col shadow-[0_3px_10px_rgba(0,0,0,0.08)]">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Professional</p>
-                  <Badge>Most Popular</Badge>
-                </div>
-                <div>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground">
-                    {annualBilling ? '₦4,167' : '₦5,000'} <span className="text-[13px] font-normal text-muted-foreground">/ month</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">Built for growing law firms that need documents, reports and real invoicing.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>5 team members</CheckItem>
-                  <CheckItem>Unlimited active matters</CheckItem>
-                  <CheckItem>Google Drive &amp; Docs integration</CheckItem>
-                  <CheckItem>Activity reports</CheckItem>
-                  <CheckItem>Two-factor authentication</CheckItem>
-                </ul>
-                <Button className="w-full" onClick={() => navigate('/register')}>Start 30-Day Free Trial</Button>
-              </CardContent>
-            </Card>
-
-            {/* Agency */}
-            <Card className="flex flex-col">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Agency</p>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground mt-1">
-                    {annualBilling ? '₦16,667' : '₦20,000'} <span className="text-[13px] font-normal text-muted-foreground">/ month</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">For established corporate legal departments and large multi-partner practices.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>Unlimited team members</CheckItem>
-                  <CheckItem>Unlimited matters</CheckItem>
-                  <CheckItem>Everything in Professional</CheckItem>
-                  <CheckItem>Priority support</CheckItem>
-                </ul>
-                <Button variant="secondary" className="w-full" onClick={() => navigate('/register')}>Start 30-Day Free Trial</Button>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
+            {PLANS.map((plan) => {
+              const price = planPrice(plan, annualBilling ? 'annually' : 'monthly');
+              const isFree = plan.monthly_kobo === 0;
+              return (
+                <Card
+                  key={plan.id}
+                  className={cn('flex flex-col', plan.popular && 'shadow-[0_3px_10px_rgba(0,0,0,0.08)] border-primary/40')}
+                >
+                  <CardContent className="p-5 flex flex-col gap-4 flex-1">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">{plan.name}</p>
+                      {plan.popular && <Badge>Most Popular</Badge>}
+                    </div>
+                    <div>
+                      <p className="text-[30px] font-semibold tabular-nums text-foreground">
+                        {isFree ? 'Free' : price.label}{' '}
+                        <span className="text-[13px] font-normal text-muted-foreground">{isFree ? '/ forever' : price.per}</span>
+                      </p>
+                      {!isFree && annualBilling && (
+                        <p className="text-xs text-muted-foreground">Equal to {formatNaira(plan.annual_kobo / 12)} a month</p>
+                      )}
+                      <p className="text-sm text-muted-foreground mt-2">{plan.tagline}</p>
+                    </div>
+                    <ul className="flex flex-col gap-2 text-sm flex-1">
+                      {plan.highlights.map((item) => (
+                        <CheckItem key={item}>{item}</CheckItem>
+                      ))}
+                    </ul>
+                    <Button
+                      variant={plan.popular ? 'default' : 'secondary'}
+                      className="w-full"
+                      onClick={() => navigate('/register')}
+                    >
+                      {isFree ? 'Get Started Free' : 'Start 30-Day Free Trial'}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </section>
 

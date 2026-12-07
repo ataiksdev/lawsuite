@@ -1,7 +1,8 @@
 import apiClient from '../api-client';
 
-export type BillingPlan = 'free' | 'pro' | 'agency' | 'trial';
-export type PaidBillingPlan = 'pro' | 'agency';
+export type BillingPlan = 'free' | 'solo' | 'pro' | 'firm' | 'agency' | 'trial';
+export type PaidBillingPlan = 'solo' | 'pro' | 'firm' | 'agency';
+export type BillingInterval = 'monthly' | 'annually';
 
 // Feature flags — mirrors backend PLAN_FEATURES keys
 export interface PlanFeatures {
@@ -38,6 +39,13 @@ export interface SubscriptionSummary {
   paystack_public_key: string;
   // Whether we hold enough Paystack subscription info to cancel in-app
   can_cancel: boolean;
+  billing_interval: BillingInterval | null;
+  current_period_end: string | null;
+  // Set when a paid plan is ending (cancelled, or a failed renewal in grace)
+  plan_expires_at: string | null;
+  plan_expiry_reason: 'cancelled' | 'payment_failed' | null;
+  usage?: { seats: number; active_matters: number };
+  over_limit?: { seats: boolean; matters: boolean };
 }
 
 export interface CheckoutResponse {
@@ -45,6 +53,7 @@ export interface CheckoutResponse {
   reference: string;
   access_code: string;
   amount_kobo: number;
+  interval?: BillingInterval;
 }
 
 export interface VerifyCheckoutResponse {
@@ -59,6 +68,8 @@ export interface BillingTransaction {
   id: string;
   reference: string;
   plan: BillingPlan;
+  plan_name?: string;
+  billing_interval?: BillingInterval | null;
   amount_kobo: number;
   amount_ngn: number;
   status: string;
@@ -68,14 +79,18 @@ export interface BillingTransaction {
 export interface CancelSubscriptionResponse {
   cancelled: boolean;
   plan: BillingPlan;
+  access_until?: string | null;
 }
 
 export async function getSubscription() {
   return apiClient.get<SubscriptionSummary>('/billing/subscription');
 }
 
-export async function startCheckout(plan: PaidBillingPlan) {
-  return apiClient.post<CheckoutResponse>('/billing/checkout', { plan });
+export async function startCheckout(
+  plan: PaidBillingPlan,
+  interval: BillingInterval = 'monthly'
+) {
+  return apiClient.post<CheckoutResponse>('/billing/checkout', { plan, interval });
 }
 
 export async function verifyCheckout(reference: string) {

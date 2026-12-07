@@ -23,6 +23,15 @@ class Organisation(Base):
     # subscriptions.disable(code, token) API for in-app cancellation.
     paystack_subscription_email_token: Mapped[str | None] = mapped_column(String(255))
     plan: Mapped[str] = mapped_column(String(50), default="free", nullable=False)
+    # "monthly" or "annually" for a paid plan, None on Free
+    billing_interval: Mapped[str | None] = mapped_column(String(20))
+    # End of the period covered by the last successful charge
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When set, the paid plan stops applying at this time (cancelled, or a
+    # failed renewal's grace period); get_effective_plan treats it as Free after.
+    plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why plan_expires_at is set: "cancelled" or "payment_failed"
+    plan_expiry_reason: Mapped[str | None] = mapped_column(String(30))
 
     # Google Workspace integration
     google_access_token: Mapped[str | None] = mapped_column(Text)

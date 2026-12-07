@@ -18,9 +18,15 @@ The following variables should be set in the Render dashboard for the `legalops-
 | `GOOGLE_SIGNIN_REDIRECT_URI` | Optional | Google Sign-in redirect URI: `https://<backend-url>/auth/google/callback` |
 | `PAYSTACK_SECRET_KEY` | Yes | Your Paystack Secret Key. |
 | `PAYSTACK_PUBLIC_KEY` | Yes | Your Paystack Public Key. |
-| `PAYSTACK_FREE_PLAN_CODE`| Optional | Paystack plan code for the Free plan. |
-| `PAYSTACK_PRO_PLAN_CODE` | Optional | Paystack plan code for the Pro plan. |
-| `PAYSTACK_AGENCY_PLAN_CODE`| Optional | Paystack plan code for the Agency plan. |
+| `PAYSTACK_SOLO_PLAN_CODE` | For billing | Paystack plan code: Solo, monthly (₦5,000). |
+| `PAYSTACK_SOLO_ANNUAL_PLAN_CODE` | For billing | Solo, annually (₦50,000). |
+| `PAYSTACK_PRO_PLAN_CODE` | For billing | Paystack plan code: Professional, monthly (₦15,000). |
+| `PAYSTACK_PRO_ANNUAL_PLAN_CODE` | For billing | Professional, annually (₦150,000). |
+| `PAYSTACK_FIRM_PLAN_CODE` | For billing | Firm, monthly (₦40,000). |
+| `PAYSTACK_FIRM_ANNUAL_PLAN_CODE` | For billing | Firm, annually (₦400,000). |
+| `PAYSTACK_AGENCY_PLAN_CODE` | For billing | Chambers, monthly (₦75,000). |
+| `PAYSTACK_AGENCY_ANNUAL_PLAN_CODE` | For billing | Chambers, annually (₦750,000). |
+| `BILLING_GRACE_DAYS` | Optional | Days of paid access after a failed renewal (default 7). |
 | `PLATFORM_ADMIN_ORG_ID`| Optional | Your Organisation ID to enable Admin features. Set this after registration. |
 
 ## Frontend Service (`legalops-frontend`)

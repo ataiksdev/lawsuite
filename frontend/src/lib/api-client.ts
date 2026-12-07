@@ -382,8 +382,17 @@ class ApiClient {
         return new ApiClientError(429, 'Too many requests. Please try again later.');
       case 500:
         return new ApiClientError(500, 'Server error. Please try again in a moment.');
-      case 502:
       case 503:
+        // A 503 with a JSON detail is a deliberate server answer (for example
+        // "billing is not set up yet"), not a timeout: show it as-is.
+        if (detail) return new ApiClientError(503, detail);
+        return new NetworkError(
+          isMutating
+            ? "The server didn't respond in time — this action may have already completed. Refresh and check before retrying."
+            : 'The server is temporarily unavailable. Please try again.',
+          isMutating
+        );
+      case 502:
       case 504:
         return new NetworkError(
           isMutating

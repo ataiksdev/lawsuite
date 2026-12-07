@@ -77,7 +77,9 @@ export enum DocumentStatus {
 
 export type SubscriptionPlan =
   | 'free'
+  | 'solo'
   | 'pro'
+  | 'firm'
   | 'agency'
   | 'starter'
   | 'professional'

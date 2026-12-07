@@ -60,3 +60,4 @@ backend/copy_dbs.py
 # Electron build output on disk with nothing ignoring it. This blanket rule
 # keeps that leftover cruft invisible to git/IDE tooling on other branches.
 /desktop/
+*.tsbuildinfo

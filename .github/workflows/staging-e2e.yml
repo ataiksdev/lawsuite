@@ -42,11 +42,10 @@ jobs:
           exit 1
 
       - name: Run staging billing test
-        working-directory: backend
         run: python -m pytest e2e_staging -p no:cacheprovider -v --browser chromium --tracing retain-on-failure --output test-results
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: staging-e2e-traces
-          path: backend/test-results/
+          path: test-results/

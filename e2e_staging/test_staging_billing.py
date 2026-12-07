@@ -6,7 +6,8 @@ Signs up a throwaway firm, pays for Professional monthly with Paystack's test
 in-app Cancel becomes available once subscription.create arrives), then
 cancels and checks the plan is kept until the end of the paid period.
 
-Run by .github/workflows/staging-e2e.yml. Never point this at production:
+Run by .github/workflows/staging-e2e.yml from the repo root (it lives outside
+backend/ because backend/__init__.py imports the app). Never point this at production:
 it refuses to run unless the API reports env=staging.
 """
 

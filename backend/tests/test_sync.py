@@ -258,8 +258,13 @@ async def test_apply_writes_dependent_tables_regardless_of_payload_order(client:
                     "id": new_client_id,
                     "organisation_id": org_id,
                     "name": "Out-of-order Client",
-                    "email": None, "phone": None, "billing_address": None, "tin": None,
-                    "notes": None, "is_active": True, "idempotency_key": None,
+                    "email": None,
+                    "phone": None,
+                    "billing_address": None,
+                    "tin": None,
+                    "notes": None,
+                    "is_active": True,
+                    "idempotency_key": None,
                 }
             ],
             "users": [
@@ -396,8 +401,13 @@ async def test_apply_ignores_row_claiming_another_org(client: AsyncClient):
         "id": str(uuid.uuid4()),
         "organisation_id": other_org_id,  # doesn't match the caller's own org
         "name": "Should Not Land Anywhere",
-        "email": None, "phone": None, "billing_address": None, "tin": None,
-        "notes": None, "is_active": True, "idempotency_key": None,
+        "email": None,
+        "phone": None,
+        "billing_address": None,
+        "tin": None,
+        "notes": None,
+        "is_active": True,
+        "idempotency_key": None,
     }
     resp = await client.post("/sync/apply", json={"tables": {"clients": [row]}}, headers=headers_a)
     assert resp.status_code == 200
@@ -413,9 +423,7 @@ async def test_viewer_forbidden_from_sync_endpoints(client: AsyncClient):
     viewer_headers = _headers_as(user_id, org_id, "viewer")
 
     assert (await client.get("/sync/changes", headers=viewer_headers)).status_code == 403
-    assert (
-        await client.post("/sync/apply", json={"tables": {}}, headers=viewer_headers)
-    ).status_code == 403
+    assert (await client.post("/sync/apply", json={"tables": {}}, headers=viewer_headers)).status_code == 403
 
 
 @pytest.mark.asyncio
@@ -424,9 +432,7 @@ async def test_member_forbidden_from_sync_endpoints(client: AsyncClient):
     member_headers = _headers_as(user_id, org_id, "member")
 
     assert (await client.get("/sync/changes", headers=member_headers)).status_code == 403
-    assert (
-        await client.post("/sync/apply", json={"tables": {}}, headers=member_headers)
-    ).status_code == 403
+    assert (await client.post("/sync/apply", json={"tables": {}}, headers=member_headers)).status_code == 403
 
 
 @pytest.mark.asyncio
@@ -471,9 +477,7 @@ async def test_invoice_line_item_apply_recomputes_totals(client: AsyncClient):
         "is_vatable": True,
         "is_wht_applicable": True,
     }
-    apply_resp = await client.post(
-        "/sync/apply", json={"tables": {"invoice_line_items": [row]}}, headers=headers
-    )
+    apply_resp = await client.post("/sync/apply", json={"tables": {"invoice_line_items": [row]}}, headers=headers)
     assert apply_resp.status_code == 200
 
     get_resp = await client.get(f"/invoices/{invoice_id}", headers=headers)

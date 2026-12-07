@@ -8,6 +8,7 @@ matching how renew_expiring_webhook_channels already separates its thin task
 wrapper from testable async logic. worker_session is patched to yield the
 test's own db_session instead of opening a fresh AsyncSessionLocal.
 """
+
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
@@ -111,9 +112,7 @@ async def test_send_task_due_soon_emails_respects_preference(client: AsyncClient
     assert not mock_resend.called
 
 
-async def _setup_admin_with_tasks(
-    client: AsyncClient, *, overdue: bool = False, due_soon: bool = False
-) -> str:
+async def _setup_admin_with_tasks(client: AsyncClient, *, overdue: bool = False, due_soon: bool = False) -> str:
     """Register, create a client + matter, and optionally an overdue and/or due-soon task assigned to the admin."""
     reg = await client.post("/auth/register", json=REGISTER)
     token = reg.json()["tokens"]["access_token"]
@@ -156,9 +155,7 @@ async def _setup_admin_with_tasks(
 
 
 @pytest.mark.asyncio
-async def test_send_weekly_digest_emails_notifies_user_with_open_tasks(
-    client: AsyncClient, db_session, mock_resend
-):
+async def test_send_weekly_digest_emails_notifies_user_with_open_tasks(client: AsyncClient, db_session, mock_resend):
     from sqlalchemy import select
 
     from app.models.user import User
@@ -180,9 +177,7 @@ async def test_send_weekly_digest_emails_notifies_user_with_open_tasks(
 
 
 @pytest.mark.asyncio
-async def test_send_weekly_digest_emails_skips_user_with_no_open_tasks(
-    client: AsyncClient, db_session, mock_resend
-):
+async def test_send_weekly_digest_emails_skips_user_with_no_open_tasks(client: AsyncClient, db_session, mock_resend):
     from sqlalchemy import select
 
     from app.models.user import User
@@ -202,9 +197,7 @@ async def test_send_weekly_digest_emails_skips_user_with_no_open_tasks(
 
 
 @pytest.mark.asyncio
-async def test_send_weekly_digest_emails_respects_default_opt_out(
-    client: AsyncClient, db_session, mock_resend
-):
+async def test_send_weekly_digest_emails_respects_default_opt_out(client: AsyncClient, db_session, mock_resend):
     from app.workers.tasks import _send_weekly_digest_emails
 
     # weekly_digest defaults to False — no preference override set here.
@@ -259,9 +252,7 @@ async def test_send_calendar_event_due_emails_notifies_creator(client: AsyncClie
 
 
 @pytest.mark.asyncio
-async def test_send_calendar_event_due_emails_skips_events_outside_window(
-    client: AsyncClient, db_session, mock_resend
-):
+async def test_send_calendar_event_due_emails_skips_events_outside_window(client: AsyncClient, db_session, mock_resend):
     from app.workers.tasks import _send_calendar_event_due_emails
 
     await _setup_calendar_event(client, datetime.now(timezone.utc) + timedelta(hours=48))
@@ -274,9 +265,7 @@ async def test_send_calendar_event_due_emails_skips_events_outside_window(
 
 
 @pytest.mark.asyncio
-async def test_send_calendar_event_due_emails_respects_preference(
-    client: AsyncClient, db_session, mock_resend
-):
+async def test_send_calendar_event_due_emails_respects_preference(client: AsyncClient, db_session, mock_resend):
     from sqlalchemy import select
 
     from app.models.user import User

@@ -26,6 +26,7 @@ actually applied to a given invoice (the on/off toggle, and any manual
 override of the computed amount) is decided in app.services.invoice_service,
 not here — this module only answers "what would the recommended amount be."
 """
+
 from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple, Sequence
 
@@ -35,7 +36,7 @@ WHT_SAFE_HARBOUR_MONTHLY_KOBO = 2_000_000 * 100  # NGN 2,000,000
 
 
 class LineItemInput(NamedTuple):
-    kind: str            # "professional_fee" | "disbursement" | "expense"
+    kind: str  # "professional_fee" | "disbursement" | "expense"
     amount_kobo: int
     is_vatable: bool
     is_wht_applicable: bool
@@ -78,10 +79,7 @@ def compute_invoice_totals(
 
     total = subtotal + disbursements + vat
 
-    wht_base = sum(
-        li.amount_kobo for li in line_items
-        if li.kind == "professional_fee" and li.is_wht_applicable
-    )
+    wht_base = sum(li.amount_kobo for li in line_items if li.kind == "professional_fee" and li.is_wht_applicable)
     wht = _round_kobo(Decimal(wht_base) * WHT_RATE_PROFESSIONAL_FEES) if wht_applicable else 0
 
     net_payable = total - wht

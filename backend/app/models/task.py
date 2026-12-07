@@ -26,9 +26,7 @@ class TaskPriority(str, enum.Enum):
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (
-        UniqueConstraint("organisation_id", "idempotency_key", name="uq_tasks_org_idempotency_key"),
-    )
+    __table_args__ = (UniqueConstraint("organisation_id", "idempotency_key", name="uq_tasks_org_idempotency_key"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     matter_id: Mapped[uuid.UUID] = mapped_column(

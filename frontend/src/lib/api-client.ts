@@ -357,8 +357,10 @@ class ApiClient {
 
   private async handleError(response: Response, isMutating = false): Promise<Error> {
     let errorData: ApiError = { detail: 'An unexpected error occurred' };
+    let serverSentDetail = false;
     try {
       errorData = await response.json();
+      serverSentDetail = Boolean(errorData?.detail);
     } catch {
       // Use default if JSON parse fails
     }
@@ -399,7 +401,7 @@ class ApiClient {
       case 503:
         // A 503 with a JSON detail is a deliberate server answer (for example
         // "billing is not set up yet"), not a timeout: show it as-is.
-        if (detail) return new ApiClientError(503, detail);
+        if (serverSentDetail) return new ApiClientError(503, detail);
         return new NetworkError(
           isMutating
             ? "The server didn't respond in time — this action may have already completed. Refresh and check before retrying."

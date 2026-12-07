@@ -199,7 +199,9 @@ def verify_paystack_signature(payload: bytes, signature: str) -> bool:
     # Use hmac.compare_digest for constant-time comparison (prevents timing attacks)
     return hmac.compare_digest(computed, signature)
 
+
 # ── Effective plan resolution ─────────────────────────────────────────────────
+
 
 def _aware(value: datetime | None) -> datetime | None:
     if value is None:
@@ -228,11 +230,7 @@ def get_effective_plan(org: Organisation) -> tuple[str, dict]:
     now = datetime.now(timezone.utc)
 
     # Determine base plan
-    if (
-        org.trial_ends_at
-        and org.trial_ends_at.replace(tzinfo=timezone.utc) > now
-        and not org.trial_used
-    ):
+    if org.trial_ends_at and org.trial_ends_at.replace(tzinfo=timezone.utc) > now and not org.trial_used:
         plan_name = "trial"
     elif plan_has_expired(org, now):
         # Cancelled, or a failed renewal's grace period has run out
@@ -320,24 +318,28 @@ async def _email_org_admins(db: AsyncSession, org: Organisation, send) -> None:
     from app.models.user import OrganisationMember, User, UserRole
 
     admins = (
-        await db.execute(
-            select(User)
-            .join(OrganisationMember, OrganisationMember.user_id == User.id)
-            .where(
-                OrganisationMember.organisation_id == org.id,
-                OrganisationMember.role == UserRole.admin,
-                User.is_active == True,  # noqa: E712
+        (
+            await db.execute(
+                select(User)
+                .join(OrganisationMember, OrganisationMember.user_id == User.id)
+                .where(
+                    OrganisationMember.organisation_id == org.id,
+                    OrganisationMember.role == UserRole.admin,
+                    User.is_active == True,  # noqa: E712
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for admin in admins:
         try:
             await send(admin)
         except Exception as exc:  # pragma: no cover - logged, never raised
             print(f"[BILLING EMAIL ERROR] {exc}")
 
-class BillingService:
 
+class BillingService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.notifications = NotificationService(db)
@@ -361,9 +363,7 @@ class BillingService:
 
     # ── Paystack customer ─────────────────────────────────────────────────
 
-    async def get_or_create_customer(
-        self, org_id: uuid.UUID, email: str, name: str
-    ) -> str:
+    async def get_or_create_customer(self, org_id: uuid.UUID, email: str, name: str) -> str:
         """
         Get or create a Paystack customer for this organisation.
         Returns the Paystack customer_code (e.g. CUS_xxxxxxxxxx).
@@ -428,8 +428,7 @@ class BillingService:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=(
-                    f"{PLAN_FEATURES[plan]['name']} ({interval}) billing is not set up yet. "
-                    "Please contact support."
+                    f"{PLAN_FEATURES[plan]['name']} ({interval}) billing is not set up yet. " "Please contact support."
                 ),
             )
 
@@ -493,9 +492,7 @@ class BillingService:
         if not customer_code:
             return None
         return (
-            await self.db.execute(
-                select(Organisation).where(Organisation.paystack_customer_code == customer_code)
-            )
+            await self.db.execute(select(Organisation).where(Organisation.paystack_customer_code == customer_code))
         ).scalar_one_or_none()
 
     async def verify_transaction(self, org_id: uuid.UUID, reference: str) -> dict:
@@ -576,7 +573,10 @@ class BillingService:
         if plan not in PAID_PLANS:
             logger.warning(
                 "verify %s rejected: no plan (metadata=%r, plan=%r, amount=%r)",
-                reference, _read_value(data, "metadata"), plan_ref, _read_value(data, "amount"),
+                reference,
+                _read_value(data, "metadata"),
+                plan_ref,
+                _read_value(data, "amount"),
             )
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -598,9 +598,12 @@ class BillingService:
         await self.db.refresh(org)
 
         await self.notifications.fan_out_to_org_admins(
-            org_id=org_id, actor_id=uuid.UUID(int=0), type="success",
+            org_id=org_id,
+            actor_id=uuid.UUID(int=0),
+            type="success",
             title=f"Plan upgraded to {PLAN_FEATURES[plan]['name']}",
-            message="Your organisation's subscription is now active.", link="/admin/billing",
+            message="Your organisation's subscription is now active.",
+            link="/admin/billing",
         )
 
         return {
@@ -617,15 +620,17 @@ class BillingService:
         self, org_id: uuid.UUID, reference: str, plan: str, interval: str, amount_kobo: int, paid_at: datetime
     ) -> bool:
         """Add a payment to the ledger. False if this reference is already recorded."""
-        self.db.add(BillingTransaction(
-            organisation_id=org_id,
-            paystack_reference=str(reference),
-            plan=plan,
-            billing_interval=interval,
-            amount_kobo=amount_kobo,
-            status="success",
-            paid_at=paid_at,
-        ))
+        self.db.add(
+            BillingTransaction(
+                organisation_id=org_id,
+                paystack_reference=str(reference),
+                plan=plan,
+                billing_interval=interval,
+                amount_kobo=amount_kobo,
+                status="success",
+                paid_at=paid_at,
+            )
+        )
         try:
             await self.db.commit()
             return True
@@ -678,7 +683,10 @@ class BillingService:
         if org is None or plan not in PAID_PLANS:
             logger.info(
                 "charge.success %s ignored: org=%s plan=%s plan_code=%s",
-                reference, getattr(org, "id", None), plan, plan_code,
+                reference,
+                getattr(org, "id", None),
+                plan,
+                plan_code,
             )
             return  # Not a Lawmate subscription charge — ignore
         interval = interval or org.billing_interval or "monthly"
@@ -699,12 +707,16 @@ class BillingService:
         self._activate_plan(org, plan, interval, paid_at)
         await self.db.commit()
         await self.notifications.fan_out_to_org_admins(
-            org_id=org_id, actor_id=uuid.UUID(int=0), type="success",
+            org_id=org_id,
+            actor_id=uuid.UUID(int=0),
+            type="success",
             title=(
-                f"{PLAN_FEATURES[plan]['name']} plan renewed" if is_renewal
+                f"{PLAN_FEATURES[plan]['name']} plan renewed"
+                if is_renewal
                 else f"Plan upgraded to {PLAN_FEATURES[plan]['name']}"
             ),
-            message="Thank you — your payment was received.", link="/admin/billing",
+            message="Thank you — your payment was received.",
+            link="/admin/billing",
         )
 
     async def handle_subscription_create(self, event_data: dict) -> None:
@@ -787,11 +799,7 @@ class BillingService:
         if not org:
             return
 
-        if (
-            org.paystack_subscription_code
-            and subscription_code
-            and org.paystack_subscription_code != subscription_code
-        ):
+        if org.paystack_subscription_code and subscription_code and org.paystack_subscription_code != subscription_code:
             return  # Stale event for a subscription this org has already replaced
 
         self._end_paid_access(org, "cancelled")
@@ -823,16 +831,18 @@ class BillingService:
         ends_label = _date_label(ends) if ends else "soon"
         plan_name = PLAN_FEATURES.get(org.plan, PLAN_FEATURES["free"])["name"]
         await self.notifications.fan_out_to_org_admins(
-            org_id=org.id, actor_id=uuid.UUID(int=0), type="warning",
+            org_id=org.id,
+            actor_id=uuid.UUID(int=0),
+            type="warning",
             title="Subscription payment failed",
             message=(
-                f"We couldn't renew your {plan_name} plan. Update your payment by "
-                f"{ends_label} to keep your plan."
+                f"We couldn't renew your {plan_name} plan. Update your payment by " f"{ends_label} to keep your plan."
             ),
             link="/admin/billing",
         )
         await _email_org_admins(
-            self.db, org,
+            self.db,
+            org,
             lambda admin: email_service.send_payment_failed_email(
                 to=admin.email,
                 name=admin.full_name,
@@ -877,14 +887,14 @@ class BillingService:
 
         seats_used = (
             await self.db.execute(
-                select(func.count()).select_from(OrganisationMember).where(
-                    OrganisationMember.organisation_id == org_id
-                )
+                select(func.count()).select_from(OrganisationMember).where(OrganisationMember.organisation_id == org_id)
             )
         ).scalar_one()
         matters_used = (
             await self.db.execute(
-                select(func.count()).select_from(Matter).where(
+                select(func.count())
+                .select_from(Matter)
+                .where(
                     Matter.organisation_id == org_id,
                     Matter.status != MatterStatus.archived,
                 )
@@ -980,9 +990,12 @@ class BillingService:
         else:
             message = "Your organisation has been moved to the Free plan."
         await self.notifications.fan_out_to_org_admins(
-            org_id=org_id, actor_id=uuid.UUID(int=0), type="info",
+            org_id=org_id,
+            actor_id=uuid.UUID(int=0),
+            type="info",
             title="Subscription cancelled",
-            message=message, link="/admin/billing",
+            message=message,
+            link="/admin/billing",
         )
 
         return {
@@ -1004,10 +1017,7 @@ class BillingService:
         Pass null to clear all overrides and revert to plan defaults.
         """
         org = await self._get_org(org_id)
-        valid_keys = {
-            k for k in PLAN_FEATURES["free"]
-            if k not in (*NON_FEATURE_KEYS, "max_matters", "max_seats")
-        }
+        valid_keys = {k for k in PLAN_FEATURES["free"] if k not in (*NON_FEATURE_KEYS, "max_matters", "max_seats")}
         invalid = set(flags.keys()) - valid_keys
         if invalid:
             raise HTTPException(
@@ -1043,7 +1053,9 @@ class BillingService:
             return  # Unlimited
 
         count_result = await self.db.execute(
-            select(func.count()).select_from(Matter).where(
+            select(func.count())
+            .select_from(Matter)
+            .where(
                 Matter.organisation_id == org_id,
                 Matter.status != MatterStatus.archived,
             )
@@ -1080,9 +1092,7 @@ class BillingService:
             return  # Unlimited
 
         count_result = await self.db.execute(
-            select(func.count()).select_from(OrganisationMember).where(
-                OrganisationMember.organisation_id == org_id
-            )
+            select(func.count()).select_from(OrganisationMember).where(OrganisationMember.organisation_id == org_id)
         )
         count = count_result.scalar_one()
 

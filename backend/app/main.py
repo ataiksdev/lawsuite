@@ -32,12 +32,8 @@ async def lifespan(app: FastAPI):
         )
     if settings.is_staging and not settings.paystack_secret_key.startswith("sk_test_"):
         # Staging must never be able to take real money.
-        raise RuntimeError(
-            "Staging must use a Paystack TEST secret key (sk_test_...), never a live key."
-        )
-    if settings.is_production and (
-        not settings.cors_origins or settings.cors_origins == _DEV_CORS_ORIGINS
-    ):
+        raise RuntimeError("Staging must use a Paystack TEST secret key (sk_test_...), never a live key.")
+    if settings.is_production and (not settings.cors_origins or settings.cors_origins == _DEV_CORS_ORIGINS):
         raise RuntimeError(
             "CORS_ORIGINS must be set to the production frontend origin(s) — "
             "it is currently empty or still the local-dev default."

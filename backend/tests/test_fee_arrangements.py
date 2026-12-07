@@ -94,11 +94,12 @@ async def test_org_isolation(client: AsyncClient):
     token_b = reg_b.json()["tokens"]["access_token"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
-    arrangement = await client.post(
+    created = await client.post(
         f"/matters/{matter_id_a}/fee-arrangements",
         json={"type": "fixed", "params": {"amount_kobo": 1_000_000}},
         headers=headers_a,
     )
+    assert created.status_code == 201
 
     # Org B can't list org A's matter's arrangements — matter itself isn't visible.
     resp = await client.get(f"/matters/{matter_id_a}/fee-arrangements", headers=headers_b)

@@ -1042,12 +1042,13 @@ export function MatterDetailPage() {
     };
   }, [matterId]);
 
+  const assignedTo = matter?.assigned_to;
   const assigneeName = useMemo(() => {
-    if (!matter?.assigned_to) {
+    if (!assignedTo) {
       return 'Unassigned';
     }
-    return members.find((member) => member.id === matter.assigned_to)?.full_name || 'Assigned';
-  }, [matter?.assigned_to, members]);
+    return members.find((member) => member.id === assignedTo)?.full_name || 'Assigned';
+  }, [assignedTo, members]);
 
   const upsertDocument = (document: BackendDocument) => {
     setDocuments((current) => {

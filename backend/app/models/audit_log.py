@@ -31,9 +31,7 @@ class AuditLog(Base):
         DateTime(timezone=True), default=datetime.utcnow, nullable=False, index=True
     )
 
-    __table_args__ = (
-        Index("ix_audit_log_org_created", "organisation_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_audit_log_org_created", "organisation_id", "created_at"),)
 
     def __repr__(self) -> str:
         return f"<AuditLog id={self.id} action={self.action} entity={self.entity_type}:{self.entity_id}>"

@@ -8,6 +8,7 @@ no Invoice.matter_id column. "Which matters does this invoice cover" is
 derived from the distinct, non-null InvoiceLineItem.matter_id values —
 see _distinct_matter_ids below.
 """
+
 import os
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -15,7 +16,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from fastapi import HTTPException, status
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import Numeric, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +68,7 @@ class InvoiceService:
         self.activity = ActivityService(db)
         self.audit = AuditLogService(db)
         template_dir = os.path.join(os.path.dirname(__file__), "..", "templates")
-        self.jinja_env = Environment(loader=FileSystemLoader(template_dir))
+        self.jinja_env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape(["html"]))
 
     # ── Helpers ───────────────────────────────────────────────────────────
 
@@ -83,18 +84,14 @@ class InvoiceService:
         return invoice
 
     async def _validate_client(self, client_id: uuid.UUID, org_id: uuid.UUID) -> Client:
-        result = await self.db.execute(
-            select(Client).where(Client.id == client_id, Client.organisation_id == org_id)
-        )
+        result = await self.db.execute(select(Client).where(Client.id == client_id, Client.organisation_id == org_id))
         client = result.scalar_one_or_none()
         if not client:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found")
         return client
 
     async def _validate_matter(self, matter_id: uuid.UUID, org_id: uuid.UUID) -> Matter:
-        result = await self.db.execute(
-            select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id)
-        )
+        result = await self.db.execute(select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id))
         matter = result.scalar_one_or_none()
         if not matter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found")
@@ -148,9 +145,7 @@ class InvoiceService:
         invoice.subtotal_kobo = totals.subtotal_kobo
         invoice.disbursements_kobo = totals.disbursements_kobo
 
-        invoice.vat_kobo = vat_override if vat_override is not None else (
-            totals.vat_kobo if invoice.vat_enabled else 0
-        )
+        invoice.vat_kobo = vat_override if vat_override is not None else (totals.vat_kobo if invoice.vat_enabled else 0)
         invoice.wht_kobo = wht_override if wht_override is not None else totals.wht_kobo
 
         invoice.total_kobo = invoice.subtotal_kobo + invoice.disbursements_kobo + invoice.vat_kobo
@@ -312,9 +307,7 @@ class InvoiceService:
             query = query.where(Invoice.status == invoice_status)
         if matter_id is not None:
             query = query.where(
-                Invoice.id.in_(
-                    select(InvoiceLineItem.invoice_id).where(InvoiceLineItem.matter_id == matter_id)
-                )
+                Invoice.id.in_(select(InvoiceLineItem.invoice_id).where(InvoiceLineItem.matter_id == matter_id))
             )
 
         count_query = select(func.count()).select_from(query.subquery())
@@ -355,9 +348,7 @@ class InvoiceService:
         balance_expr = Invoice.net_payable_kobo - Invoice.amount_paid_kobo
 
         status_rows = await self.db.execute(
-            select(Invoice.status, func.count())
-            .where(Invoice.organisation_id == org_id)
-            .group_by(Invoice.status)
+            select(Invoice.status, func.count()).where(Invoice.organisation_id == org_id).group_by(Invoice.status)
         )
         status_counts = {row[0].value: row[1] for row in status_rows.all()}
 
@@ -396,8 +387,8 @@ class InvoiceService:
         ).scalar_one()
 
         fees_period_start = self._period_start(fees_period)
-        professional_fees_expected_kobo, professional_fees_received_kobo = (
-            await self._get_professional_fee_income(org_id, fees_period_start)
+        professional_fees_expected_kobo, professional_fees_received_kobo = await self._get_professional_fee_income(
+            org_id, fees_period_start
         )
 
         attention_rows = await self.db.execute(
@@ -425,9 +416,7 @@ class InvoiceService:
             "attention_items": list(attention_rows.scalars().all()),
         }
 
-    async def _get_professional_fee_income(
-        self, org_id: uuid.UUID, period_start: datetime
-    ) -> tuple[int, int]:
+    async def _get_professional_fee_income(self, org_id: uuid.UUID, period_start: datetime) -> tuple[int, int]:
         """Professional-fee-only income since `period_start`: (expected, received).
 
         "Expected" is the professional_fee portion of everything billed
@@ -466,9 +455,7 @@ class InvoiceService:
         # collected against (see balance_expr above) — using it here means a
         # fully-paid, 100%-fee invoice resolves to received == fee_subtotal
         # exactly, regardless of that invoice's VAT/WHT specifics.
-        fee_share_expr = cast(fee_subtotal_subq.c.fee_subtotal_kobo, Numeric) / func.nullif(
-            Invoice.net_payable_kobo, 0
-        )
+        fee_share_expr = cast(fee_subtotal_subq.c.fee_subtotal_kobo, Numeric) / func.nullif(Invoice.net_payable_kobo, 0)
         received_raw = (
             await self.db.execute(
                 select(func.coalesce(func.sum(Payment.amount_kobo * fee_share_expr), 0))
@@ -487,9 +474,7 @@ class InvoiceService:
 
     # ── Line items ────────────────────────────────────────────────────────
 
-    async def add_line_item(
-        self, invoice_id: uuid.UUID, org_id: uuid.UUID, data: InvoiceLineItemCreate
-    ) -> Invoice:
+    async def add_line_item(self, invoice_id: uuid.UUID, org_id: uuid.UUID, data: InvoiceLineItemCreate) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
         if invoice.status != InvoiceStatus.draft:
             raise HTTPException(
@@ -611,7 +596,9 @@ class InvoiceService:
         year = datetime.now(timezone.utc).year
         count = (
             await self.db.execute(
-                select(func.count()).select_from(Invoice).where(
+                select(func.count())
+                .select_from(Invoice)
+                .where(
                     Invoice.organisation_id == org_id,
                     Invoice.number.like(f"INV-{year}-%"),
                 )
@@ -639,9 +626,15 @@ class InvoiceService:
         self, invoice_id: uuid.UUID, org_id: uuid.UUID, actor_id: uuid.UUID, reason: str | None
     ) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
-        if invoice.status not in (InvoiceStatus.draft, InvoiceStatus.sent, InvoiceStatus.part_paid, InvoiceStatus.overdue):
+        if invoice.status not in (
+            InvoiceStatus.draft,
+            InvoiceStatus.sent,
+            InvoiceStatus.part_paid,
+            InvoiceStatus.overdue,
+        ):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invoice cannot be voided from its current status"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invoice cannot be voided from its current status",
             )
         if invoice.amount_paid_kobo > 0:
             raise HTTPException(
@@ -697,9 +690,7 @@ class InvoiceService:
 
     # ── Mark served (Bill of Charges) ─────────────────────────────────────
 
-    async def mark_served(
-        self, invoice_id: uuid.UUID, org_id: uuid.UUID, served_at: datetime | None
-    ) -> Invoice:
+    async def mark_served(self, invoice_id: uuid.UUID, org_id: uuid.UUID, served_at: datetime | None) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
         if not invoice.is_bill_of_charges:
             raise HTTPException(
@@ -800,5 +791,7 @@ class InvoiceService:
         buffer = BytesIO()
         result = pisa.CreatePDF(html, dest=buffer)
         if result.err:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to render invoice PDF")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to render invoice PDF"
+            )
         return buffer.getvalue()

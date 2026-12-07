@@ -4,6 +4,7 @@ Direct unit tests for email_service.py — bypasses the HTTP layer entirely
 since these are internal helpers, not routes. `mock_resend` (autouse in
 conftest.py) patches resend.Emails.send, so these never hit the network.
 """
+
 import pytest
 
 from app.services import email_service

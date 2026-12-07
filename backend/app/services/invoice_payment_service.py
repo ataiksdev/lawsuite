@@ -5,6 +5,7 @@ no webhook, in this pass). Idempotent on (organisation_id, reference): a
 replayed request with the same reference returns the existing payment
 unchanged rather than double-crediting the invoice.
 """
+
 import uuid
 
 from fastapi import HTTPException, status

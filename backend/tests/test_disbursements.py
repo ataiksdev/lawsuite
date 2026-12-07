@@ -67,9 +67,7 @@ async def test_unbilled_only_filter(client: AsyncClient, db_session):
         headers=headers,
     )
 
-    result = await db_session.execute(
-        select(Disbursement).where(Disbursement.id == billed_resp.json()["id"])
-    )
+    result = await db_session.execute(select(Disbursement).where(Disbursement.id == billed_resp.json()["id"]))
     billed = result.scalar_one()
     billed.invoiced = True
     await db_session.commit()
@@ -85,6 +83,7 @@ async def test_unbilled_only_filter(client: AsyncClient, db_session):
 @pytest.mark.asyncio
 async def test_update_and_delete_rejected_once_invoiced(client: AsyncClient, db_session):
     from sqlalchemy import select
+
     from app.models.disbursement import Disbursement
 
     token, matter_id = await setup(client)
@@ -109,7 +108,5 @@ async def test_update_and_delete_rejected_once_invoiced(client: AsyncClient, db_
     )
     assert update_resp.status_code == 422
 
-    delete_resp = await client.delete(
-        f"/matters/{matter_id}/disbursements/{disbursement_id}", headers=headers
-    )
+    delete_resp = await client.delete(f"/matters/{matter_id}/disbursements/{disbursement_id}", headers=headers)
     assert delete_resp.status_code == 422

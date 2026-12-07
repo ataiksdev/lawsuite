@@ -19,13 +19,14 @@ real app connects as -- see app/core/database.py) against the same
 legalops_test database, and drive raw SQL directly against it, mirroring
 exactly what app/core/deps.get_scoped_db does.
 """
+
 import uuid
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
@@ -36,9 +37,11 @@ APP_ROLE = make_url(settings.database_url).username  # "legalops" locally
 
 # The legalops role connecting to the *_test database, mirroring production
 # shape (same role, different database) rather than a third set of creds.
-_RLS_TEST_URL = make_url(settings.database_url).set(
-    database=make_url(TEST_DATABASE_URL).database
-).render_as_string(hide_password=False)
+_RLS_TEST_URL = (
+    make_url(settings.database_url)
+    .set(database=make_url(TEST_DATABASE_URL).database)
+    .render_as_string(hide_password=False)
+)
 
 
 @pytest_asyncio.fixture
@@ -56,7 +59,7 @@ async def rls_conn():
 
         # Re-grant on every run: cheap, idempotent, and survives a fresh
         # `legalops_test` database that's never had this role granted on it.
-        await conn.execute(text(f'GRANT CONNECT ON DATABASE {_admin_url.database}_test TO {APP_ROLE}'))
+        await conn.execute(text(f"GRANT CONNECT ON DATABASE {_admin_url.database}_test TO {APP_ROLE}"))
         await conn.execute(text(f"GRANT USAGE ON SCHEMA public TO {APP_ROLE}"))
         await conn.execute(text(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {APP_ROLE}"))
         await conn.execute(text(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE}"))
@@ -85,19 +88,28 @@ async def _seed_two_orgs(conn):
     client_a, client_b = uuid.uuid4(), uuid.uuid4()
 
     await conn.execute(text("SELECT set_config('app.bypass_rls', 'on', false)"))
-    await conn.execute(text("""
+    await conn.execute(
+        text("""
         INSERT INTO organisations (id, name, slug, plan, is_active, trial_used, trial_ends_at, created_at, updated_at)
         VALUES (:id, 'Org A', :slug_a, 'free', true, false, now(), now(), now()),
                (:id_b, 'Org B', :slug_b, 'free', true, false, now(), now(), now())
-    """), {"id": org_a, "slug_a": f"org-a-{org_a.hex[:8]}", "id_b": org_b, "slug_b": f"org-b-{org_b.hex[:8]}"})
-    await conn.execute(text("""
+    """),
+        {"id": org_a, "slug_a": f"org-a-{org_a.hex[:8]}", "id_b": org_b, "slug_b": f"org-b-{org_b.hex[:8]}"},
+    )
+    await conn.execute(
+        text("""
         INSERT INTO clients (id, organisation_id, name, client_type, vat_registered, is_active, created_at, updated_at)
         VALUES (:cid, :org_id, :name, 'individual', false, true, now(), now())
-    """), {"cid": client_a, "org_id": org_a, "name": "Client A"})
-    await conn.execute(text("""
+    """),
+        {"cid": client_a, "org_id": org_a, "name": "Client A"},
+    )
+    await conn.execute(
+        text("""
         INSERT INTO clients (id, organisation_id, name, client_type, vat_registered, is_active, created_at, updated_at)
         VALUES (:cid, :org_id, :name, 'individual', false, true, now(), now())
-    """), {"cid": client_b, "org_id": org_b, "name": "Client B"})
+    """),
+        {"cid": client_b, "org_id": org_b, "name": "Client B"},
+    )
     await conn.commit()
     return org_a, org_b, client_a, client_b
 
@@ -136,9 +148,7 @@ async def test_cross_org_update_affects_zero_rows(rls_conn):
     org_a, org_b, client_a, client_b = await _seed_two_orgs(rls_conn)
 
     await _scope_to(rls_conn, org_a)
-    result = await rls_conn.execute(
-        text("UPDATE clients SET name = 'renamed' WHERE id = :cid"), {"cid": client_b}
-    )
+    result = await rls_conn.execute(text("UPDATE clients SET name = 'renamed' WHERE id = :cid"), {"cid": client_b})
     assert result.rowcount == 0
     await rls_conn.rollback()
 
@@ -149,10 +159,13 @@ async def test_insert_with_spoofed_org_id_is_rejected(rls_conn):
 
     await _scope_to(rls_conn, org_a)
     with pytest.raises(Exception, match="row-level security"):
-        await rls_conn.execute(text("""
+        await rls_conn.execute(
+            text("""
             INSERT INTO clients (id, organisation_id, name, client_type, vat_registered, is_active, created_at, updated_at)
             VALUES (gen_random_uuid(), :spoofed_org, 'spoofed', 'individual', false, true, now(), now())
-        """), {"spoofed_org": org_b})
+        """),
+            {"spoofed_org": org_b},
+        )
     await rls_conn.rollback()
 
 

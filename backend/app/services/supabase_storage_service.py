@@ -8,6 +8,7 @@ Used for organisation logo uploads only. Independent of the app's primary
 Postgres connection (DATABASE_URL) — this only needs a Supabase project's
 Storage API to be reachable, regardless of where the main DB is hosted.
 """
+
 import time
 import uuid
 

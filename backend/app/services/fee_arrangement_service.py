@@ -4,6 +4,7 @@ FeeArrangementService — per-matter fee arrangements. Only one is_active=True
 arrangement per matter at a time; creating a new one deactivates the old one
 rather than deleting it, so history is preserved.
 """
+
 import uuid
 
 from fastapi import HTTPException, status
@@ -22,9 +23,7 @@ class FeeArrangementService:
     # ── Helpers ───────────────────────────────────────────────────────────
 
     async def _validate_matter(self, matter_id: uuid.UUID, org_id: uuid.UUID) -> Matter:
-        result = await self.db.execute(
-            select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id)
-        )
+        result = await self.db.execute(select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id))
         matter = result.scalar_one_or_none()
         if not matter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found")

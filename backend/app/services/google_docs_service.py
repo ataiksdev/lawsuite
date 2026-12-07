@@ -267,9 +267,7 @@ class GoogleDocsService:
             # empty duplicate and orphaning their existing templates.
             legacy_name = f"LegalOps Templates — {org_name}"
             legacy_query = (
-                f"name='{legacy_name}' "
-                f"and mimeType='application/vnd.google-apps.folder' "
-                f"and trashed=false"
+                f"name='{legacy_name}' " f"and mimeType='application/vnd.google-apps.folder' " f"and trashed=false"
             )
             legacy_results = self.drive.files().list(q=legacy_query, fields="files(id)", pageSize=1).execute()
             legacy_files = legacy_results.get("files", [])

@@ -1,0 +1,63 @@
+name: Security
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC: catch new advisories on unchanged code
+
+jobs:
+  dependencies:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Python dependencies (pip-audit)
+        working-directory: backend
+        # Audits the environment poetry.lock resolves to (runtime and dev).
+        # The project itself is skipped: it isn't a PyPI package.
+        run: |
+          pip install poetry
+          poetry install --no-interaction --no-root
+          poetry run pip install pip-audit
+          poetry run pip-audit --desc --skip-editable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: JavaScript dependencies (npm audit, high and above)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  code:
+    name: Static analysis (bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Bandit (medium severity and above)
+        run: |
+          pip install bandit
+          bandit -r backend/app -ll -ii
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git --redact --no-banner --log-opts="${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '-1' }}" .

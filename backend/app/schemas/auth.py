@@ -49,6 +49,7 @@ class TokenResponse(BaseModel):
     JSON body. Refresh tokens travel only as an httpOnly cookie, set
     directly on the Response by app.core.security.set_refresh_cookie.
     """
+
     access_token: str
     token_type: str = "bearer"
     expires_in: int
@@ -117,7 +118,9 @@ class ChangePasswordRequest(BaseModel):
     def password_strength(cls, v: str) -> str:
         return _validate_password_strength(v)
 
+
 # ─── Password reset ──────────────────────────────────────────────────────────
+
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
@@ -131,6 +134,7 @@ class ResetPasswordRequest(BaseModel):
     @classmethod
     def password_strength(cls, v: str) -> str:
         return _validate_password_strength(v)
+
 
 # ─── Organisation management ─────────────────────────────────────────────────
 

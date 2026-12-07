@@ -45,6 +45,18 @@ def _poll(fn, timeout_s: float, every_s: float = 3.0):
     return last
 
 
+def _dump_checkout(page: Page) -> None:
+    """Print what the page and the Paystack frames showed, so a CI failure says why."""
+    print("Page text:", page.inner_text("body")[:1500])
+    for frame in page.frames:
+        print("Frame:", frame.url)
+        if "paystack" in frame.url:
+            try:
+                print("  text:", frame.inner_text("body", timeout=5_000)[:1500])
+            except PlaywrightError as exc:
+                print("  unreadable:", exc)
+
+
 def test_checkout_creates_subscription_then_cancel_keeps_access(page: Page, api: APIRequestContext):
     suffix = secrets.token_hex(4)
     email = f"e2e.billing+{suffix}@example.com"
@@ -84,7 +96,11 @@ def test_checkout_creates_subscription_then_cancel_keeps_access(page: Page, api:
 
     # Paystack test checkout: choose "Success" and pay
     checkout = page.frame_locator("iframe[src*='paystack']").first
-    checkout.get_by_text("Success", exact=True).click()
+    try:
+        checkout.get_by_text("Success", exact=True).click()
+    except PlaywrightError:
+        _dump_checkout(page)
+        raise
     checkout.get_by_role("button", name=re.compile(r"Pay NGN\s*15,000")).click()
     expect(page.get_by_text("Professional plan activated")).to_be_visible(timeout=90_000)
 

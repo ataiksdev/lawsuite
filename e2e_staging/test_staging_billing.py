@@ -18,6 +18,7 @@ import time
 
 import pytest
 from playwright.sync_api import APIRequestContext, Page, Playwright, expect
+from playwright.sync_api import Error as PlaywrightError
 
 WEB = os.environ.get("STAGING_WEB_URL", "https://lawmate-staging-web.onrender.com").rstrip("/")
 API = os.environ.get("STAGING_API_URL", "https://lawmate-staging-api.onrender.com").rstrip("/")
@@ -55,6 +56,17 @@ def test_checkout_creates_subscription_then_cancel_keeps_access(page: Page, api:
     assert reg.ok, reg.text()
     token = reg.json()["tokens"]["access_token"]
     auth = {"Authorization": f"Bearer {token}"}
+
+    # Print any failed API call from the browser, so a CI failure says why
+    def log_failed_api(response):
+        if API in response.url and response.status >= 400:
+            try:
+                body = response.text()[:500]
+            except PlaywrightError:
+                body = "<unreadable>"
+            print(f"API {response.request.method} {response.url} -> {response.status}: {body}")
+
+    page.on("response", log_failed_api)
 
     # Sign in through the UI
     page.set_default_timeout(60_000)

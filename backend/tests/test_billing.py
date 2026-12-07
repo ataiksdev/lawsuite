@@ -1064,3 +1064,39 @@ async def test_switching_plan_disables_the_old_paystack_subscription(client: Asy
     assert (org.plan, org.billing_interval) == ("pro", "annually")
     assert org.paystack_subscription_code == "SUB_pro_annual_new"
     assert org.paystack_subscription_email_token == "EMTOK_new"
+
+
+@pytest.mark.asyncio
+async def test_verify_uses_payment_already_recorded_by_webhook(client: AsyncClient, db_session):
+    """If Paystack's verify data doesn't name the plan, use the row charge.success already recorded."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.models.billing_transaction import BillingTransaction
+    from app.models.organisation import Organisation
+
+    token = await get_admin_token(client)
+    org = (await db_session.execute(select(Organisation))).scalar_one()
+    db_session.add(BillingTransaction(
+        organisation_id=org.id, paystack_reference="ref_from_webhook", plan="firm",
+        billing_interval="annually", amount_kobo=40_000_000, status="success",
+        paid_at=datetime.now(timezone.utc),
+    ))
+    await db_session.commit()
+
+    verify_response = MagicMock()
+    verify_response.status = True
+    verify_response.data = {"status": "success", "metadata": None, "plan": None, "amount": 123, "customer": {}}
+
+    with patch("pypaystack2.AsyncPaystackClient") as MockClient:
+        MockClient.return_value.transactions.verify = AsyncMock(return_value=verify_response)
+        resp = await client.get(
+            "/billing/verify", params={"reference": "ref_from_webhook"}, headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["plan"] == "firm"
+    assert resp.json()["subscription"]["billing_interval"] == "annually"
+    history = (await client.get("/billing/history", headers={"Authorization": f"Bearer {token}"})).json()
+    assert len(history) == 1

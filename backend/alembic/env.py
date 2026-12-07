@@ -17,7 +17,9 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option("sqlalchemy.url", settings.database_url_sync)
+# sync_database_url pins the psycopg2 driver: a bare postgresql:// URL would
+# otherwise get SQLAlchemy 2.1's default driver (psycopg 3), which is not installed.
+config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
 target_metadata = Base.metadata
 

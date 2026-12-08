@@ -301,7 +301,7 @@ export function ClientFormPage() {
               </Label>
               <Input
                 id="name"
-                placeholder="e.g. Zenith Bank Plc"
+                placeholder="e.g. Kestrel Capital Plc"
                 value={formData.name}
                 onChange={(event) => updateField('name', event.target.value)}
                 className={cn(

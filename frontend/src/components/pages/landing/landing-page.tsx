@@ -176,8 +176,8 @@ export function LandingPage() {
                   <Badge>In Progress</Badge>
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-foreground">Zenith Bank v. Adekunle Holdings</p>
-                  <p className="text-[12.5px] text-muted-foreground">Client: Zenith Bank Plc · LM/2026/014</p>
+                  <p className="text-base font-semibold text-foreground">Kestrel Capital v. Harbourline Finance</p>
+                  <p className="text-[12.5px] text-muted-foreground">Client: Kestrel Capital Plc · LM/2026/014</p>
                 </div>
                 <div className="h-px bg-border" />
                 <div className="flex items-center justify-between text-[12.5px] text-muted-foreground">

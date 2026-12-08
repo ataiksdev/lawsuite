@@ -315,7 +315,7 @@ export function MatterFormPage() {
               </Label>
               <Input
                 id="title"
-                placeholder="e.g. Zenith Bank v. Sterling Finance — Loan Recovery"
+                placeholder="e.g. Kestrel Capital v. Harbourline Finance — Loan Recovery"
                 value={formData.title}
                 onChange={(event) => updateField('title', event.target.value)}
                 className={cn(

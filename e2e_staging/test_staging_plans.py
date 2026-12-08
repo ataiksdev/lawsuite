@@ -84,7 +84,7 @@ def test_plan_checkout_resolves_with_matching_price(admin: APIRequestContext, pa
         _collect_amounts(data, api_amounts)
 
     page.on("response", on_response)
-    page.goto(body["authorization_url"], wait_until="networkidle", timeout=90_000)
+    page.goto(body["authorization_url"], wait_until="domcontentloaded", timeout=60_000)
 
     amount = re.compile(r"(?:NGN|₦)\s?([\d,]+)")
     shown: set[str] = set()
@@ -100,7 +100,7 @@ def test_plan_checkout_resolves_with_matching_price(admin: APIRequestContext, pa
 
     from_api = sorted(_naira(a) for a in api_amounts)
     print(f"{plan}/{interval}: app price NGN {expected}; Paystack page shows {sorted(shown)}, API amounts {from_api}")
-    if not shown and not api_amounts:
+    if expected not in shown and body["amount_kobo"] not in api_amounts:
         print("Paystack calls:", seen_urls)
         for frame in page.frames:
             print("Frame:", frame.url)

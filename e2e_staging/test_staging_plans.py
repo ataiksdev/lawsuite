@@ -68,9 +68,7 @@ def test_plan_checkout_resolves_with_matching_price(admin: APIRequestContext, pa
     expected = _naira(body["amount_kobo"])
     page.goto(body["authorization_url"], wait_until="domcontentloaded")
     amount = re.compile(r"(?:NGN|₦)\s?([\d,]+)")
-    page.wait_for_function(
-        "re => new RegExp(re).test(document.body.innerText)", arg=amount.pattern, timeout=60_000
-    )
+    page.wait_for_function("re => new RegExp(re).test(document.body.innerText)", arg=amount.pattern, timeout=60_000)
     text = page.inner_text("body")
     shown = sorted({m.group(1) for m in amount.finditer(text)})
     print(f"{plan}/{interval}: app price NGN {expected}, Paystack checkout shows {shown}")

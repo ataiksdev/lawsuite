@@ -149,15 +149,18 @@ export function UserSettingsPage() {
     }
     setChangingPassword(true);
     try {
-      await apiClient.post('/auth/me/change-password', {
+      // Other sessions are signed out; this one gets a fresh access token
+      // (and refresh cookie) so the user stays signed in here.
+      const tokens = await apiClient.post<{ access_token: string }>('/auth/me/change-password', {
         current_password: currentPassword,
         new_password: newPassword,
       });
+      apiClient.setAccessToken(tokens.access_token);
       setPasswordDialogOpen(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Password changed', { description: 'Your password has been updated successfully.' });
+      toast.success('Password changed', { description: 'Your password has been updated and your other sessions have been signed out.' });
     } catch (err) {
       const message = err instanceof ApiClientError ? err.detail : 'Could not change password.';
       toast.error(message);

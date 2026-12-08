@@ -143,16 +143,23 @@ async def test_refresh_rejected_after_password_change(client: AsyncClient):
     refresh token, even though the JWT itself hasn't expired."""
     reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
     access_token = reg.json()["tokens"]["access_token"]
+    other_session_cookie = client.cookies.get("refresh_token")
 
     change_resp = await client.post(
         "/auth/me/change-password",
         json={"current_password": REGISTER_PAYLOAD["password"], "new_password": "NewPass456!"},
         headers={"Authorization": f"Bearer {access_token}"},
     )
-    assert change_resp.status_code == 204
+    assert change_resp.status_code == 200
+    new_access = change_resp.json()["access_token"]
 
-    # Still holding the refresh cookie from registration — password change
-    # bumped the server-side token_version, so it should now be rejected.
+    # This session got a fresh pair and stays signed in.
+    assert (await client.get("/auth/me", headers={"Authorization": f"Bearer {new_access}"})).status_code == 200
+    assert (await client.post("/auth/refresh")).status_code == 200
+
+    # Every other session (the cookie from before the change) is rejected.
+    client.cookies.clear()
+    client.cookies.set("refresh_token", other_session_cookie)
     refresh_resp = await client.post("/auth/refresh")
     assert refresh_resp.status_code == 401
 
@@ -161,13 +168,17 @@ async def test_refresh_rejected_after_password_change(client: AsyncClient):
 async def test_refresh_rejected_after_logout_everywhere(client: AsyncClient):
     reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
     access_token = reg.json()["tokens"]["access_token"]
+    other_session_cookie = client.cookies.get("refresh_token")
 
     logout_resp = await client.post(
         "/auth/logout-everywhere",
         headers={"Authorization": f"Bearer {access_token}"},
     )
-    assert logout_resp.status_code == 204
+    assert logout_resp.status_code == 200
+    assert (await client.post("/auth/refresh")).status_code == 200
 
+    client.cookies.clear()
+    client.cookies.set("refresh_token", other_session_cookie)
     refresh_resp = await client.post("/auth/refresh")
     assert refresh_resp.status_code == 401
 

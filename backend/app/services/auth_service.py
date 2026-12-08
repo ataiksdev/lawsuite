@@ -587,12 +587,8 @@ class AuthService:
 
     # ── Change password (self) ────────────────────────────────────────────
 
-    async def change_password(
-        self,
-        user_id: uuid.UUID,
-        data: ChangePasswordRequest,
-    ) -> None:
-        result = await self.db.execute(select(User).where(User.id == user_id))
+    async def change_password(self, current_user, data: ChangePasswordRequest, response: Response) -> TokenResponse:
+        result = await self.db.execute(select(User).where(User.id == current_user.user_id))
         user = result.scalar_one_or_none()
         if not user or not user.hashed_password:
             raise HTTPException(status_code=404, detail="User not found")
@@ -604,18 +600,20 @@ class AuthService:
             )
 
         user.hashed_password = hash_password(data.new_password)
-        user.token_version += 1  # revokes every other outstanding session
+        user.token_version += 1  # signs out every other session at once
         await self.db.commit()
+        return _build_tokens(user.id, current_user.org_id, current_user.role, user.token_version, response)
 
     # ── Log out everywhere ────────────────────────────────────────────────
 
-    async def logout_everywhere(self, user_id: uuid.UUID) -> None:
-        result = await self.db.execute(select(User).where(User.id == user_id))
+    async def logout_everywhere(self, current_user, response: Response) -> TokenResponse:
+        result = await self.db.execute(select(User).where(User.id == current_user.user_id))
         user = result.scalar_one_or_none()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
         user.token_version += 1
         await self.db.commit()
+        return _build_tokens(user.id, current_user.org_id, current_user.role, user.token_version, response)
 
     # ── Update organisation ───────────────────────────────────────────────
 

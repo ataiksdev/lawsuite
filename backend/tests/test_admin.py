@@ -168,7 +168,7 @@ async def test_change_password(client: AsyncClient):
         },
         headers=headers,
     )
-    assert resp.status_code == 204
+    assert resp.status_code == 200
 
     # Can login with new password
     login = await client.post("/auth/login", json={"email": REGISTER["email"], "password": "NewPass456!"})

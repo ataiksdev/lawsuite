@@ -449,23 +449,26 @@ async def update_profile(payload: UpdateProfileRequest, current_user: AuthUser, 
     )
 
 
-@router.post("/me/change-password", status_code=status.HTTP_204_NO_CONTENT)
-async def change_password(payload: ChangePasswordRequest, current_user: AuthUser, db: DB):
-    """Change the current user's password."""
-    service = AuthService(db)
-    await service.change_password(current_user.user_id, payload)
-
-
-@router.post("/logout-everywhere", status_code=status.HTTP_204_NO_CONTENT)
-async def logout_everywhere(current_user: AuthUser, db: DB):
+@router.post("/me/change-password", response_model=TokenResponse)
+async def change_password(payload: ChangePasswordRequest, current_user: AuthUser, response: Response, db: DB):
     """
-    Revoke every other refresh token for the current user (e.g. "I think my
-    account is compromised" / signing out of a lost device). Takes effect on
-    each session's next /auth/refresh call — an already-issued access token
-    still works until its own (short) expiry.
+    Change the current user's password. Every other session is signed out
+    at once; this one gets a fresh token pair (new access token in the
+    body, new refresh cookie) so the user stays signed in here.
     """
     service = AuthService(db)
-    await service.logout_everywhere(current_user.user_id)
+    return await service.change_password(current_user, payload, response)
+
+
+@router.post("/logout-everywhere", response_model=TokenResponse)
+async def logout_everywhere(current_user: AuthUser, response: Response, db: DB):
+    """
+    Sign out every other session for the current user (e.g. a lost device
+    or a suspected compromise). Their access and refresh tokens stop working
+    immediately; this session gets a fresh token pair.
+    """
+    service = AuthService(db)
+    return await service.logout_everywhere(current_user, response)
 
 
 # ─── Organisation ─────────────────────────────────────────────────────────────

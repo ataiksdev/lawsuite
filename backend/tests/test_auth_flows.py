@@ -61,10 +61,9 @@ async def test_password_reset_revokes_existing_sessions(client: AsyncClient, db_
     token = (await _user(db_session, firm["email"])).password_reset_token
     await client.post("/auth/reset-password", json={"token": token, "password": NEW_PASSWORD})
 
-    # The refresh cookie from before the reset no longer works. (Access tokens
-    # are stateless and lapse on their own within their 30-minute lifetime.)
-    resp = await client.post("/auth/refresh")
-    assert resp.status_code == 401
+    # Both the access token and the refresh cookie from before the reset stop working.
+    assert (await client.get("/auth/me", headers=firm["headers"])).status_code == 401
+    assert (await client.post("/auth/refresh")).status_code == 401
 
 
 async def test_password_reset_rejects_expired_and_bad_tokens(client: AsyncClient, db_session):

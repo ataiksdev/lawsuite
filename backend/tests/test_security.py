@@ -272,3 +272,74 @@ async def test_cors_refuses_unknown_origins(client: AsyncClient):
 async def test_api_docs_are_not_public_outside_development(client: AsyncClient):
     assert (await client.get("/openapi.json")).status_code == 404
     assert (await client.get("/docs")).status_code == 404
+
+
+# ─── Immediate revocation ────────────────────────────────────────────────────
+
+
+async def _add_member(client: AsyncClient, db_session, firm: dict, role: str = "member") -> dict:
+    """A second, real member of `firm`, signed in with their own token."""
+    from app.core.security import create_access_token
+    from app.models.user import OrganisationMember, User, UserRole
+
+    user = User(email=f"m-{uuid.uuid4().hex[:6]}@example.ng", full_name="Second Lawyer", is_active=True)
+    db_session.add(user)
+    await db_session.flush()
+    db_session.add(OrganisationMember(organisation_id=uuid.UUID(firm["org_id"]), user_id=user.id, role=UserRole(role)))
+    await db_session.commit()
+    token = create_access_token(str(user.id), firm["org_id"], role, user.token_version)
+    return {"user_id": str(user.id), "headers": _bearer(token)}
+
+
+async def test_removed_member_loses_access_at_once(client: AsyncClient, db_session):
+    firm = await register_firm(client)
+    member = await _add_member(client, db_session, firm)
+    assert (await client.get("/clients/", headers=member["headers"])).status_code == 200
+
+    removed = await client.delete(f"/auth/members/{member['user_id']}", headers=firm["headers"])
+    assert removed.status_code == 204
+    assert (await client.get("/clients/", headers=member["headers"])).status_code == 401
+
+
+async def test_password_change_revokes_existing_access_tokens(client: AsyncClient):
+    firm = await register_firm(client)
+    old_headers = firm["headers"]
+    changed = await client.post(
+        "/auth/me/change-password",
+        json={"current_password": PASSWORD, "new_password": "NewPass456!"},
+        headers=old_headers,
+    )
+    assert changed.status_code == 200
+    assert (await client.get("/auth/me", headers=old_headers)).status_code == 401
+    fresh = _bearer(changed.json()["access_token"])
+    assert (await client.get("/auth/me", headers=fresh)).status_code == 200
+
+
+async def test_logout_everywhere_revokes_access_tokens(client: AsyncClient):
+    firm = await register_firm(client)
+    resp = await client.post("/auth/logout-everywhere", headers=firm["headers"])
+    assert resp.status_code == 200
+    assert (await client.get("/auth/me", headers=firm["headers"])).status_code == 401
+    assert (await client.get("/auth/me", headers=_bearer(resp.json()["access_token"]))).status_code == 200
+
+
+async def test_demotion_applies_without_signing_in_again(client: AsyncClient, db_session):
+    firm = await register_firm(client)
+    member = await _add_member(client, db_session, firm)
+    demoted = await client.patch(
+        f"/auth/members/{member['user_id']}/role", json={"role": "viewer"}, headers=firm["headers"]
+    )
+    assert demoted.status_code == 200
+    resp = await client.post("/clients/", json={"name": "Should not be created"}, headers=member["headers"])
+    assert resp.status_code == 403
+
+
+async def test_deactivated_user_is_cut_off(client: AsyncClient, db_session):
+    from sqlalchemy import update
+
+    from app.models.user import User
+
+    firm = await register_firm(client)
+    await db_session.execute(update(User).where(User.id == uuid.UUID(firm["user_id"])).values(is_active=False))
+    await db_session.commit()
+    assert (await client.get("/auth/me", headers=firm["headers"])).status_code == 401

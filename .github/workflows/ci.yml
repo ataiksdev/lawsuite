@@ -61,10 +61,10 @@ jobs:
         run: poetry install --no-interaction
 
       - name: Lint
-        run: poetry run ruff check app tests e2e
+        run: poetry run ruff check app tests ../e2e ../e2e_staging
 
       - name: Check formatting
-        run: poetry run ruff format --check app tests e2e
+        run: poetry run ruff format --check app tests ../e2e ../e2e_staging
 
       - name: Create the app's least-privilege database role
         env:

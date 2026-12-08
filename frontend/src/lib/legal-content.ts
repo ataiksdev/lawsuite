@@ -9,7 +9,7 @@ export const LEGAL_VERSION = '1.0 (draft)';
 export const LEGAL_EFFECTIVE_DATE = '[Effective date]';
 
 export const LEGAL_ENTITY = {
-  name: '[Company legal name]',
+  name: 'AESIR TECHNOLOGIES',
   rcNumber: '[RC number]',
   address: '[Registered office address], Nigeria',
   privacyEmail: '[privacy@lawmate.com.ng]',

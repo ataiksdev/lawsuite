@@ -46,10 +46,10 @@ rls:
 # ─── Quality ─────────────────────────────────────────────────────────────────
 
 lint:
-	ruff check app tests e2e
+	ruff check app tests ../e2e ../e2e_staging
 
 format:
-	ruff format app tests e2e
+	ruff format app tests ../e2e ../e2e_staging
 
 typecheck:
 	mypy app
@@ -63,10 +63,10 @@ test-cov:
 	pytest -v tests --cov=app --cov-report=html
 
 test-e2e:
-	python -m poetry run pytest -v e2e --base-url http://localhost:3000 --browser chromium --browser-channel chrome
+	python -m poetry run pytest -v ../e2e --rootdir ../e2e
 
 test-e2e-headed:
-	python -m poetry run pytest -v e2e --base-url http://localhost:3000 --browser chromium --browser-channel chrome --headed
+	python -m poetry run pytest -v ../e2e --rootdir ../e2e --headed
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 

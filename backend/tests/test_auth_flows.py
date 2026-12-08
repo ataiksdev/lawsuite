@@ -157,6 +157,7 @@ async def test_google_login_redirects_to_google_with_state(client: AsyncClient):
     with (
         patch.object(settings, "google_client_id", "test-client-id"),
         patch.object(settings, "google_client_secret", "test-secret"),
+        patch.object(settings, "google_signin_redirect_uri", "https://app.test/api/auth/google/callback"),
     ):
         resp = await client.get("/auth/google/login", follow_redirects=False)
     assert resp.status_code in (302, 307, 200)
@@ -166,6 +167,15 @@ async def test_google_login_redirects_to_google_with_state(client: AsyncClient):
     assert state and f"state={state}" in location
     set_cookie = resp.headers["set-cookie"].lower()
     assert "httponly" in set_cookie and "secure" in set_cookie
+
+
+async def test_google_login_is_unavailable_until_configured(client: AsyncClient):
+    from app.core.config import settings
+
+    with patch.object(settings, "google_client_id", ""):
+        resp = await client.get("/auth/google/login", follow_redirects=False)
+    assert resp.status_code == 503
+    assert "google_oauth_state" not in resp.cookies
 
 
 async def test_stored_reset_hash_is_not_itself_a_working_token(client: AsyncClient, db_session):

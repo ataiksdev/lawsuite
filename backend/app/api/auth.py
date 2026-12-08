@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFil
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from app.core.config import settings
 from app.core.deps import DB, AdminUser, AuthUser
 from app.core.rate_limit import (
     ACCOUNT_LOGIN_FAILURES,
@@ -158,6 +159,12 @@ async def google_login(request: Request):
     import secrets as _secrets
 
     from app.services.google_signin_service import GoogleSignInService
+
+    if not (settings.google_client_id and settings.google_signin_redirect_uri):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google sign-in is not set up on this server.",
+        )
 
     state = _secrets.token_urlsafe(16)
     service = GoogleSignInService(None)  # no db needed for URL generation

@@ -19,6 +19,15 @@ async def _user(db_session, email: str) -> User:
     return (await db_session.execute(select(User).where(User.email == email))).scalar_one()
 
 
+async def _request_reset(client: AsyncClient, email: str) -> str:
+    """Ask for a reset email and return the raw token from the emailed link."""
+    with patch("app.services.email_service.send_password_reset_email", new=AsyncMock()) as send:
+        resp = await client.post("/auth/forgot-password", json={"email": email})
+    assert resp.status_code == 200
+    send.assert_awaited_once()
+    return send.await_args.kwargs["reset_url"].split("token=")[1]
+
+
 # ─── Forgot / reset password ─────────────────────────────────────────────────
 
 
@@ -38,8 +47,12 @@ async def test_password_reset_end_to_end(client: AsyncClient, db_session):
     # The response must never carry the reset link itself.
     assert "token" not in resp.text
 
-    token = (await _user(db_session, firm["email"])).password_reset_token
-    assert token
+    token = await _request_reset(client, firm["email"])
+    # Only a hash of the token is stored, so a database leak gives no working link.
+    from app.core.security import hash_token
+
+    stored = (await _user(db_session, firm["email"])).password_reset_token
+    assert stored == hash_token(token) != token
 
     reset = await client.post("/auth/reset-password", json={"token": token, "password": NEW_PASSWORD})
     assert reset.status_code == 204
@@ -56,9 +69,7 @@ async def test_password_reset_end_to_end(client: AsyncClient, db_session):
 
 async def test_password_reset_revokes_existing_sessions(client: AsyncClient, db_session):
     firm = await register_firm(client)
-    with patch("app.services.email_service.send_password_reset_email", new=AsyncMock()):
-        await client.post("/auth/forgot-password", json={"email": firm["email"]})
-    token = (await _user(db_session, firm["email"])).password_reset_token
+    token = await _request_reset(client, firm["email"])
     await client.post("/auth/reset-password", json={"token": token, "password": NEW_PASSWORD})
 
     # Both the access token and the refresh cookie from before the reset stop working.
@@ -68,15 +79,12 @@ async def test_password_reset_revokes_existing_sessions(client: AsyncClient, db_
 
 async def test_password_reset_rejects_expired_and_bad_tokens(client: AsyncClient, db_session):
     firm = await register_firm(client)
-    with patch("app.services.email_service.send_password_reset_email", new=AsyncMock()):
-        await client.post("/auth/forgot-password", json={"email": firm["email"]})
+    token = await _request_reset(client, firm["email"])
     user = await _user(db_session, firm["email"])
     user.password_reset_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     await db_session.commit()
 
-    expired = await client.post(
-        "/auth/reset-password", json={"token": user.password_reset_token, "password": NEW_PASSWORD}
-    )
+    expired = await client.post("/auth/reset-password", json={"token": token, "password": NEW_PASSWORD})
     assert expired.status_code == 410
     bad = await client.post("/auth/reset-password", json={"token": "made-up", "password": NEW_PASSWORD})
     assert bad.status_code == 404
@@ -158,3 +166,26 @@ async def test_google_login_redirects_to_google_with_state(client: AsyncClient):
     assert state and f"state={state}" in location
     set_cookie = resp.headers["set-cookie"].lower()
     assert "httponly" in set_cookie and "secure" in set_cookie
+
+
+async def test_stored_reset_hash_is_not_itself_a_working_token(client: AsyncClient, db_session):
+    firm = await register_firm(client)
+    await _request_reset(client, firm["email"])
+    stored = (await _user(db_session, firm["email"])).password_reset_token
+    resp = await client.post("/auth/reset-password", json={"token": stored, "password": NEW_PASSWORD})
+    assert resp.status_code == 404
+
+
+async def test_invite_tokens_are_stored_hashed(client: AsyncClient, db_session):
+    from app.core.security import hash_token
+
+    firm = await register_firm(client)
+    invite = await client.post(
+        "/auth/invite", json={"email": "new.member@example.ng", "full_name": "New Member"}, headers=firm["headers"]
+    )
+    assert invite.status_code == 201, invite.text
+    token = invite.json()["invite_url"].split("token=")[1]
+    stored = (await _user(db_session, "new.member@example.ng")).invite_token
+    assert stored == hash_token(token) != token
+    assert (await client.get(f"/auth/invite-check?token={token}")).status_code == 200
+    assert (await client.get(f"/auth/invite-check?token={stored}")).status_code == 404

@@ -99,3 +99,28 @@ def encrypt(value: str) -> str:
 
 def decrypt(value: str) -> str:
     return fernet.decrypt(value.encode()).decode()
+
+
+# ─── One-time tokens (password reset, invites) ──────────────────────────────
+
+
+def hash_token(token: str) -> str:
+    """Store only a SHA-256 of emailed one-time tokens, so a database leak
+    doesn't hand out working reset or invite links. The tokens are 256-bit
+    random values, so a fast unsalted hash is enough."""
+    import hashlib
+
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def token_lookup_values(token: str) -> tuple[str, ...]:
+    """Values to match a stored token against: its hash, plus the raw token
+    for links emailed before tokens were hashed (drop after 2027-01-15,
+    when every such link has expired). Old raw tokens are 43-character
+    url-safe strings; a 64-character hex value can only be a stored hash,
+    which must never work as a token itself."""
+    import re
+
+    if re.fullmatch(r"[0-9a-f]{64}", token):
+        return (hash_token(token),)
+    return hash_token(token), token

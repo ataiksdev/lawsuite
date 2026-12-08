@@ -13,7 +13,9 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    hash_token,
     set_refresh_cookie,
+    token_lookup_values,
     verify_password,
 )
 from app.models.organisation import Organisation
@@ -271,12 +273,12 @@ class AuthService:
                 full_name=data.full_name.strip(),
                 is_active=False,
                 is_verified=False,
-                invite_token=invite_token,
+                invite_token=hash_token(invite_token),
                 invite_expires_at=invite_expires,
             )
             self.db.add(user)
         else:
-            user.invite_token = invite_token
+            user.invite_token = hash_token(invite_token)
             user.invite_expires_at = invite_expires
 
         await self.db.flush()
@@ -333,7 +335,7 @@ class AuthService:
 
         user, _ = row
         invite_token = secrets.token_urlsafe(32)
-        user.invite_token = invite_token
+        user.invite_token = hash_token(invite_token)
         user.invite_expires_at = datetime.now(timezone.utc) + timedelta(days=7)
 
         await self.db.commit()
@@ -361,7 +363,7 @@ class AuthService:
     async def accept_invite(
         self, data: AcceptInviteRequest, response: Response
     ) -> tuple[User, Organisation, TokenResponse]:
-        result = await self.db.execute(select(User).where(User.invite_token == data.token))
+        result = await self.db.execute(select(User).where(User.invite_token.in_(token_lookup_values(data.token))))
         user = result.scalar_one_or_none()
 
         if not user:
@@ -666,7 +668,7 @@ class AuthService:
             return ""
 
         reset_token = secrets.token_urlsafe(32)
-        user.password_reset_token = reset_token
+        user.password_reset_token = hash_token(reset_token)
         user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
 
         await self.db.commit()
@@ -683,7 +685,9 @@ class AuthService:
         return reset_url
 
     async def reset_password(self, data: ResetPasswordRequest) -> None:
-        result = await self.db.execute(select(User).where(User.password_reset_token == data.token))
+        result = await self.db.execute(
+            select(User).where(User.password_reset_token.in_(token_lookup_values(data.token)))
+        )
         user = result.scalar_one_or_none()
 
         if not user:

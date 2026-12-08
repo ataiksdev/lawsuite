@@ -343,3 +343,79 @@ async def test_deactivated_user_is_cut_off(client: AsyncClient, db_session):
     await db_session.execute(update(User).where(User.id == uuid.UUID(firm["user_id"])).values(is_active=False))
     await db_session.commit()
     assert (await client.get("/auth/me", headers=firm["headers"])).status_code == 401
+
+
+# ─── Per-account limits (not bypassable by spoofing X-Forwarded-For) ─────────
+
+
+async def test_spoofed_ip_header_cannot_bypass_the_account_login_limit(client: AsyncClient, rate_limited):
+    firm = await register_firm(client)
+    statuses = []
+    for i in range(12):
+        resp = await client.post(
+            "/auth/login",
+            json={"email": firm["email"], "password": f"guess-{i}"},
+            headers={"X-Forwarded-For": f"203.0.113.{i}"},  # a "new IP" every time
+        )
+        statuses.append(resp.status_code)
+    assert statuses[:10] == [401] * 10
+    assert statuses[10:] == [429, 429]
+
+    # Even the right password is refused while the account is locked...
+    right = await client.post(
+        "/auth/login", json={"email": firm["email"], "password": PASSWORD}, headers={"X-Forwarded-For": "198.51.100.9"}
+    )
+    assert right.status_code == 429
+    # ...but other accounts are unaffected.
+    other = await register_firm(client, "other")
+    ok = await client.post(
+        "/auth/login",
+        json={"email": other["email"], "password": PASSWORD},
+        headers={"X-Forwarded-For": "198.51.100.10"},
+    )
+    assert ok.status_code == 200
+
+
+async def test_successful_logins_do_not_count_towards_the_account_limit(client: AsyncClient, rate_limited):
+    firm = await register_firm(client)
+    for i in range(12):
+        resp = await client.post(
+            "/auth/login",
+            json={"email": firm["email"], "password": PASSWORD},
+            headers={"X-Forwarded-For": f"203.0.113.{i}"},
+        )
+        assert resp.status_code == 200
+
+
+async def test_mfa_code_guessing_is_limited_per_account(client: AsyncClient, rate_limited):
+    import pyotp
+
+    firm = await register_firm(client)
+    secret = (await client.post("/auth/mfa/setup", headers=firm["headers"])).json()["secret"]
+    await client.post("/auth/mfa/verify", json={"code": pyotp.TOTP(secret).now()}, headers=firm["headers"])
+    login = await client.post("/auth/login", json={"email": firm["email"], "password": PASSWORD})
+    mfa_token = login.json()["mfa_token"]
+
+    statuses = []
+    for i in range(7):
+        resp = await client.post(
+            "/auth/mfa/validate",
+            json={"mfa_token": mfa_token, "code": f"{i:06d}"},
+            headers={"X-Forwarded-For": f"203.0.113.{i}"},
+        )
+        statuses.append(resp.status_code)
+    assert 429 in statuses
+    assert statuses.index(429) == 5
+
+
+async def test_reset_emails_are_capped_per_account_without_revealing_it(client: AsyncClient, rate_limited):
+    from unittest.mock import AsyncMock, patch
+
+    firm = await register_firm(client)
+    with patch("app.services.email_service.send_password_reset_email", new=AsyncMock()) as send:
+        for i in range(5):
+            resp = await client.post(
+                "/auth/forgot-password", json={"email": firm["email"]}, headers={"X-Forwarded-For": f"203.0.113.{i}"}
+            )
+            assert resp.status_code == 200
+    assert send.await_count == 3

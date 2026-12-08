@@ -6,7 +6,15 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from app.core.deps import DB, AdminUser, AuthUser
-from app.core.rate_limit import limiter
+from app.core.rate_limit import (
+    ACCOUNT_LOGIN_FAILURES,
+    ACCOUNT_MFA_FAILURES,
+    ACCOUNT_RESET_REQUESTS,
+    account_is_locked,
+    limiter,
+    raise_if_account_locked,
+    record_account_attempt,
+)
 from app.core.security import clear_refresh_cookie
 from app.core.upload_validation import validate_upload
 from app.schemas.auth import (
@@ -61,6 +69,12 @@ async def register(payload: RegisterRequest, response: Response, db: DB):
 @limiter.limit("3/minute")
 async def forgot_password(request: Request, payload: ForgotPasswordRequest, db: DB):
     """Initiate password reset flow. Prints link to console."""
+    message = {"message": "If an account with that email exists, a reset link has been sent."}
+    # Over the per-account limit: answer the same way but send nothing, so
+    # the limit can't be used to find out which emails have accounts.
+    if account_is_locked("reset", payload.email, ACCOUNT_RESET_REQUESTS):
+        return message
+    record_account_attempt("reset", payload.email, ACCOUNT_RESET_REQUESTS)
     service = AuthService(db)
     await service.forgot_password(payload)
     return {"message": "If an account with that email exists, a reset link has been sent."}
@@ -84,8 +98,14 @@ async def login(request: Request, payload: LoginRequest, response: Response, db:
     token itself never appears in the body — it's set as an httpOnly cookie.
     """
 
+    raise_if_account_locked("login", payload.email, ACCOUNT_LOGIN_FAILURES)
     service = AuthService(db)
-    user, org, token_or_mfa, mfa_required = await service.login(payload, response)
+    try:
+        user, org, token_or_mfa, mfa_required = await service.login(payload, response)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            record_account_attempt("login", payload.email, ACCOUNT_LOGIN_FAILURES)
+        raise
 
     if mfa_required:
         return {
@@ -318,7 +338,12 @@ async def mfa_validate(request: Request, payload: MFAValidateRequest, response: 
     org_id = uuid.UUID(claims["org_id"])
     role = claims["role"]
 
-    await service.validate_login_code(user_id, payload.code)
+    raise_if_account_locked("mfa", str(user_id), ACCOUNT_MFA_FAILURES)
+    try:
+        await service.validate_login_code(user_id, payload.code)
+    except HTTPException:
+        record_account_attempt("mfa", str(user_id), ACCOUNT_MFA_FAILURES)
+        raise
 
     user_result = await db.execute(select(User).where(User.id == user_id))
     user = user_result.scalar_one()
@@ -626,10 +651,11 @@ async def invite_check(token: str, db: DB):
 
     from sqlalchemy import select
 
+    from app.core.security import token_lookup_values
     from app.models.organisation import Organisation
     from app.models.user import OrganisationMember, User
 
-    result = await db.execute(select(User).where(User.invite_token == token))
+    result = await db.execute(select(User).where(User.invite_token.in_(token_lookup_values(token))))
     user = result.scalar_one_or_none()
 
     if not user:

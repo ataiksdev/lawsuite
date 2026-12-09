@@ -641,6 +641,14 @@ class AuthService:
             org.phone = data.phone
         if data.website is not None:
             org.website = data.website
+        # Invoice payment/branding fields: an empty string clears the value.
+        for field in ("bank_name", "bank_account_name", "bank_account_number", "invoice_terms", "brand_color"):
+            value = getattr(data, field)
+            if value is not None:
+                value = value.strip()
+                if field == "brand_color":
+                    value = value.lower()
+                setattr(org, field, value or None)
 
         await self.db.commit()
         await self.db.refresh(org)

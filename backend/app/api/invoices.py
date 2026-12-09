@@ -19,13 +19,14 @@ Routes:
   PATCH  /invoices/{invoice_id}/line-items/{line_item_id}  — edit line item (draft only)
   DELETE /invoices/{invoice_id}/line-items/{line_item_id}  — remove line item (draft only)
 """
+
 import math
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.core.deps import ScopedDB, AdminUser
+from app.core.deps import AdminUser, ScopedDB
 from app.models.invoice import Invoice, InvoiceStatus
 from app.schemas.invoice import (
     InvoiceAttentionItem,
@@ -126,9 +127,7 @@ async def get_invoice(invoice_id: uuid.UUID, current_user: AdminUser, db: Scoped
 
 
 @router.patch("/{invoice_id}", response_model=InvoiceResponse)
-async def update_invoice(
-    invoice_id: uuid.UUID, payload: UpdateInvoiceRequest, current_user: AdminUser, db: ScopedDB
-):
+async def update_invoice(invoice_id: uuid.UUID, payload: UpdateInvoiceRequest, current_user: AdminUser, db: ScopedDB):
     service = InvoiceService(db)
     invoice = await service.update_invoice(invoice_id, current_user.org_id, payload)
     return _to_response(invoice)
@@ -142,9 +141,7 @@ async def issue_invoice(invoice_id: uuid.UUID, current_user: AdminUser, db: Scop
 
 
 @router.post("/{invoice_id}/void", response_model=InvoiceResponse)
-async def void_invoice(
-    invoice_id: uuid.UUID, payload: VoidInvoiceRequest, current_user: AdminUser, db: ScopedDB
-):
+async def void_invoice(invoice_id: uuid.UUID, payload: VoidInvoiceRequest, current_user: AdminUser, db: ScopedDB):
     service = InvoiceService(db)
     invoice = await service.void_invoice(invoice_id, current_user.org_id, current_user.user_id, payload.reason)
     return _to_response(invoice)
@@ -157,9 +154,7 @@ async def delete_invoice(invoice_id: uuid.UUID, current_user: AdminUser, db: Sco
 
 
 @router.post("/{invoice_id}/mark-served", response_model=InvoiceResponse)
-async def mark_served(
-    invoice_id: uuid.UUID, payload: MarkServedRequest, current_user: AdminUser, db: ScopedDB
-):
+async def mark_served(invoice_id: uuid.UUID, payload: MarkServedRequest, current_user: AdminUser, db: ScopedDB):
     service = InvoiceService(db)
     invoice = await service.mark_served(invoice_id, current_user.org_id, payload.served_at)
     return _to_response(invoice)
@@ -173,9 +168,7 @@ async def get_invoice_pdf(invoice_id: uuid.UUID, current_user: AdminUser, db: Sc
 
 
 @router.post("/{invoice_id}/line-items", response_model=InvoiceResponse)
-async def add_line_item(
-    invoice_id: uuid.UUID, payload: InvoiceLineItemCreate, current_user: AdminUser, db: ScopedDB
-):
+async def add_line_item(invoice_id: uuid.UUID, payload: InvoiceLineItemCreate, current_user: AdminUser, db: ScopedDB):
     service = InvoiceService(db)
     invoice = await service.add_line_item(invoice_id, current_user.org_id, payload)
     return _to_response(invoice)
@@ -195,9 +188,7 @@ async def update_line_item(
 
 
 @router.delete("/{invoice_id}/line-items/{line_item_id}", response_model=InvoiceResponse)
-async def delete_line_item(
-    invoice_id: uuid.UUID, line_item_id: uuid.UUID, current_user: AdminUser, db: ScopedDB
-):
+async def delete_line_item(invoice_id: uuid.UUID, line_item_id: uuid.UUID, current_user: AdminUser, db: ScopedDB):
     service = InvoiceService(db)
     invoice = await service.delete_line_item(invoice_id, line_item_id, current_user.org_id)
     return _to_response(invoice)

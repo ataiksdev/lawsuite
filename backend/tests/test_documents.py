@@ -7,7 +7,7 @@ REGISTER = {
     "org_name": "Document Test Firm",
     "full_name": "Tolu Okonkwo",
     "email": "tolu@doctest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 LINK_PAYLOAD = {

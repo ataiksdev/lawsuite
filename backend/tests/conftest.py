@@ -1,4 +1,6 @@
 # backend/tests/conftest.py
+from unittest.mock import patch
+
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -8,8 +10,9 @@ from sqlalchemy.pool import NullPool
 from app import models as _models  # noqa: F401
 from app.core.config import settings
 from app.core.database import Base, get_db
+from app.core.rate_limit import limiter
 from app.main import app as main_app
-from unittest.mock import MagicMock, patch
+
 
 @pytest_asyncio.fixture(autouse=True)
 def mock_resend():
@@ -41,6 +44,16 @@ def force_resend_backend(monkeypatch):
 
 
 @pytest_asyncio.fixture(autouse=True)
+def disable_rate_limiting(monkeypatch):
+    """
+    Tests hammer /auth/login and friends far faster than a real client would
+    (e.g. test_role_permissions.py logs in many users back-to-back) — without
+    this they'd start intermittently hitting the real rate limits and flake.
+    """
+    monkeypatch.setattr(limiter, "enabled", False)
+
+
+@pytest_asyncio.fixture(autouse=True)
 def force_supabase_storage_unconfigured(monkeypatch):
     """
     Same reasoning as force_resend_backend: a dev with real
@@ -53,6 +66,7 @@ def force_supabase_storage_unconfigured(monkeypatch):
     monkeypatch.setattr(settings, "supabase_url", "")
     monkeypatch.setattr(settings, "supabase_service_role_key", "")
 
+
 # Separate test database. Built from database_url_sync (the admin/owner role
 # Alembic uses) rather than database_url (the app's least-privilege runtime
 # role) because this fixture does a full drop_all/create_all per test --
@@ -60,9 +74,35 @@ def force_supabase_storage_unconfigured(monkeypatch):
 from sqlalchemy.engine import make_url  # noqa: E402
 
 _admin_url = make_url(settings.database_url_sync).set(drivername="postgresql+asyncpg")
-TEST_DATABASE_URL = _admin_url.set(
-    database=f"{_admin_url.database}_test"
-).render_as_string(hide_password=False)
+TEST_DATABASE_URL = _admin_url.set(database=f"{_admin_url.database}_test").render_as_string(hide_password=False)
+
+
+def _ensure_test_database() -> None:
+    """Create the *_test database if it doesn't exist yet, so a fresh CI
+    Postgres (or a new laptop) needs no manual setup step."""
+    import psycopg2
+    from psycopg2 import sql
+
+    admin = make_url(settings.database_url_sync)
+    test_db = f"{admin.database}_test"
+    conn = psycopg2.connect(
+        host=admin.host,
+        port=admin.port or 5432,
+        user=admin.username,
+        password=admin.password,
+        dbname=admin.database,
+    )
+    conn.autocommit = True
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (test_db,))
+            if cur.fetchone() is None:
+                cur.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(test_db)))
+    finally:
+        conn.close()
+
+
+_ensure_test_database()
 
 
 @pytest_asyncio.fixture
@@ -99,7 +139,11 @@ async def client(db_session: AsyncSession) -> AsyncClient:
 
     async with AsyncClient(
         transport=ASGITransport(app=main_app),
-        base_url="http://test",
+        # https, not http: the refresh-token cookie is Secure-flagged, and
+        # httpx's cookie jar (like a real browser) won't send a Secure
+        # cookie back over a plain-http origin — ASGITransport never makes
+        # a real network call either way, so the scheme here is free to pick.
+        base_url="https://test",
     ) as ac:
         yield ac
 

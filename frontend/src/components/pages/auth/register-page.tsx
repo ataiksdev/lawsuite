@@ -7,6 +7,8 @@
 
 import React, { useState, useMemo } from 'react';
 import { Eye, EyeOff, Loader2, Check, X, ArrowLeft } from 'lucide-react';
+import { captureIntendedPlanFromUrl } from '@/lib/intended-plan';
+import { planName } from '@/lib/plans';
 import { toast } from 'sonner';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -125,6 +127,8 @@ export function RegisterPage() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const [intendedPlan] = useState(() => captureIntendedPlanFromUrl());
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
@@ -171,7 +175,9 @@ export function RegisterPage() {
         <CardHeader className="text-center pb-2">
           <CardTitle className="text-xl">Create your account</CardTitle>
           <CardDescription>
-            Get started with Lawmate for your law firm
+            {intendedPlan
+              ? `Start with 30 days of every feature. You picked ${planName(intendedPlan.plan)} (${intendedPlan.interval === 'annually' ? 'annual' : 'monthly'}); you can subscribe any time from Billing.`
+              : 'Start with 30 days of every feature. No card needed.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -338,19 +344,20 @@ export function RegisterPage() {
               <div className="flex items-start gap-2">
                 <Checkbox
                   id="agree-terms"
+                  aria-label="I agree to the Terms of Service and Privacy Policy"
                   checked={formData.agreeTerms}
                   onCheckedChange={(checked) => updateField('agreeTerms', !!checked)}
                   className="mt-0.5"
                 />
-                <Label htmlFor="agree-terms" className="text-xs leading-relaxed text-slate-600 dark:text-slate-400 cursor-pointer">
+                <Label htmlFor="agree-terms" className="block text-xs leading-relaxed text-slate-600 dark:text-slate-400 cursor-pointer">
                   I agree to the{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium cursor-pointer">
+                  <a href="#/terms" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Terms of Service
-                  </span>{' '}
+                  </a>{' '}
                   and{' '}
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium cursor-pointer">
+                  <a href="#/privacy" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Privacy Policy
-                  </span>
+                  </a>
                 </Label>
               </div>
               {errors.agreeTerms && (

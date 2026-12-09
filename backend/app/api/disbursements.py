@@ -8,11 +8,12 @@ Routes:
   PATCH  /matters/{matter_id}/disbursements/{disbursement_id}   — update (422 once invoiced)
   DELETE /matters/{matter_id}/disbursements/{disbursement_id}   — delete (422 once invoiced)
 """
+
 import uuid
 
 from fastapi import APIRouter, Query, status
 
-from app.core.deps import ScopedDB, AdminUser
+from app.core.deps import AdminUser, ScopedDB
 from app.schemas.disbursement import DisbursementCreate, DisbursementResponse, DisbursementUpdate
 from app.services.disbursement_service import DisbursementService
 

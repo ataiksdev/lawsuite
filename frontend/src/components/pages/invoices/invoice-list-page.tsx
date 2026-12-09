@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Receipt, ShieldAlert, Loader2, Trash2 } from 'lucide-react';
+import { Plus, Receipt, ShieldAlert, Loader2, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { navigate } from '@/lib/router';
 import { formatNaira } from '@/lib/utils';
@@ -15,6 +15,7 @@ import { listClients, type BackendClient } from '@/lib/api/clients';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -23,9 +24,37 @@ import { InvoiceStatusBadge } from './components/invoice-status-badge';
 
 type StatusFilter = 'all' | InvoiceStatus;
 
+function useProfileNudgeDismissed(orgId: string | undefined): [boolean, () => void] {
+  const key = orgId ? `dismissed_profile_nudge_${orgId}` : null;
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!key || typeof window === 'undefined') return;
+    try {
+      setDismissed(localStorage.getItem(key) === 'true');
+    } catch {
+      // Private-mode/storage-blocked browsers — just don't persist the dismissal.
+    }
+  }, [key]);
+
+  const dismiss = () => {
+    setDismissed(true);
+    if (!key || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(key, 'true');
+    } catch {
+      // Non-fatal — the banner just reappears next visit.
+    }
+  };
+
+  return [dismissed, dismiss];
+}
+
 export function InvoiceListPage() {
-  const { user } = useAuthStore();
+  const { user, organisation } = useAuthStore();
   const isAdmin = user?.role === UserRole.ADMIN;
+  const profileIncomplete = !organisation?.tin && !organisation?.address;
+  const [nudgeDismissed, dismissNudge] = useProfileNudgeDismissed(organisation?.id);
 
   const [invoices, setInvoices] = useState<BackendInvoice[]>([]);
   const [matters, setMatters] = useState<BackendMatter[]>([]);
@@ -129,6 +158,29 @@ export function InvoiceListPage() {
           New Invoice
         </Button>
       </div>
+
+      {profileIncomplete && !nudgeDismissed && (
+        <Alert className="relative border-amber-200 bg-amber-50 pr-10 dark:border-amber-900 dark:bg-amber-950/20">
+          <AlertDescription className="text-amber-800 dark:text-amber-300">
+            Your firm profile is missing tax details — invoices may look incomplete to clients.{' '}
+            <button
+              type="button"
+              className="font-medium underline underline-offset-2"
+              onClick={() => navigate('/admin/settings')}
+            >
+              Complete it in Settings
+            </button>
+          </AlertDescription>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={dismissNudge}
+            className="absolute right-3 top-3 text-amber-500 hover:text-amber-700 dark:hover:text-amber-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </Alert>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>

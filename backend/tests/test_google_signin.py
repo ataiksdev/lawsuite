@@ -20,7 +20,7 @@ REGISTER = {
     "org_name": "Google Auth Test Firm",
     "full_name": "Chibuzor Nwosu",
     "email": "chibuzor@googletest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 # Simulated Google userinfo payload
@@ -40,6 +40,12 @@ def mock_google_fetch(user_info: dict = GOOGLE_USER):
         new_callable=AsyncMock,
         return_value=user_info,
     )
+
+
+@pytest.fixture(autouse=True)
+def google_state_cookie(client: AsyncClient):
+    """The browser that started sign-in carries the state cookie set by /auth/google/login."""
+    client.cookies.set("google_oauth_state", "fake_state")
 
 
 # ─── New user flow ────────────────────────────────────────────────────────────
@@ -284,3 +290,28 @@ async def test_trial_plan_allows_unlimited_matters(client: AsyncClient):
             headers=headers,
         )
         assert r.status_code == 201, f"Matter {i+1} failed: {r.json()}"
+
+
+@pytest.mark.asyncio
+async def test_callback_rejects_state_that_does_not_match_the_browser(client: AsyncClient):
+    """Login CSRF: a code started in another browser (different state) is refused."""
+    client.cookies.set("google_oauth_state", "state-from-this-browser")
+    with mock_google_fetch():
+        resp = await client.get(
+            "/auth/google/callback?code=fake_code&state=attacker_state",
+            follow_redirects=False,
+        )
+    assert resp.status_code in (302, 307)
+    assert "error=google_state" in resp.headers["location"]
+    assert "tokens=" not in resp.headers["location"]
+
+
+@pytest.mark.asyncio
+async def test_callback_rejects_missing_state_cookie(client: AsyncClient):
+    client.cookies.clear()
+    with mock_google_fetch():
+        resp = await client.get(
+            "/auth/google/callback?code=fake_code&state=fake_state",
+            follow_redirects=False,
+        )
+    assert "error=google_state" in resp.headers["location"]

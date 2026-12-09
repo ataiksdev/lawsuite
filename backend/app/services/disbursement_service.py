@@ -4,6 +4,7 @@ DisbursementService — costs incurred on behalf of a matter (court filing
 fees, courier, etc.) that get pulled into an invoice line item later via
 invoice_service.add_line_item's disbursement_id parameter.
 """
+
 import uuid
 
 from fastapi import HTTPException, status
@@ -22,9 +23,7 @@ class DisbursementService:
     # ── Helpers ───────────────────────────────────────────────────────────
 
     async def _validate_matter(self, matter_id: uuid.UUID, org_id: uuid.UUID) -> Matter:
-        result = await self.db.execute(
-            select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id)
-        )
+        result = await self.db.execute(select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id))
         matter = result.scalar_one_or_none()
         if not matter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found")
@@ -51,9 +50,7 @@ class DisbursementService:
         self, matter_id: uuid.UUID, org_id: uuid.UUID, unbilled_only: bool = False
     ) -> list[Disbursement]:
         await self._validate_matter(matter_id, org_id)
-        query = select(Disbursement).where(
-            Disbursement.matter_id == matter_id, Disbursement.organisation_id == org_id
-        )
+        query = select(Disbursement).where(Disbursement.matter_id == matter_id, Disbursement.organisation_id == org_id)
         if unbilled_only:
             query = query.where(Disbursement.invoiced.is_(False))
         query = query.order_by(Disbursement.incurred_at.desc())

@@ -5,6 +5,7 @@ of these is what a desktop install's sync orchestrator calls into — the
 cloud app itself never calls these against anything (sync is always
 desktop-initiated, see desktop/src/sync/orchestrator.ts).
 """
+
 from datetime import datetime
 
 from fastapi import APIRouter

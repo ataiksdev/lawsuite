@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import jwt
 from cryptography.fernet import Fernet
-from jose import JWTError, jwt
+from fastapi import Response
+from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -25,24 +27,26 @@ def verify_password(plain: str, hashed: str) -> bool:
 # ─── JWT ─────────────────────────────────────────────────────────────────────
 
 
-def create_access_token(subject: str, org_id: str, role: str) -> str:
+def create_access_token(subject: str, org_id: str, role: str, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
         "sub": subject,
         "org_id": org_id,
         "role": role,
         "type": "access",
+        "tv": token_version,
         "exp": expire,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def create_refresh_token(subject: str, org_id: str) -> str:
+def create_refresh_token(subject: str, org_id: str, token_version: int = 0) -> str:
     expire = datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
     payload = {
         "sub": subject,
         "org_id": org_id,
         "type": "refresh",
+        "tv": token_version,
         "exp": expire,
     }
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
@@ -59,6 +63,33 @@ def decode_token(token: str) -> dict[str, Any]:
         raise ValueError(f"Invalid token: {e}") from e
 
 
+# ─── Refresh-token cookie ──────────────────────────────────────────────────
+#
+# Same-origin only: the frontend proxies /api/* to this backend (see
+# frontend/vercel.json), so the browser only ever talks to its own origin —
+# no Domain attribute (an explicit one naming this backend's own host would
+# be rejected as a mismatch against the origin the browser actually used),
+# SameSite=Lax is enough (classic cross-site CSRF already can't carry a Lax
+# cookie on a state-changing POST), Path=/ since this backend has no
+# visibility into the /api prefix Vercel strips before forwarding.
+
+
+def set_refresh_cookie(response: Response, refresh_token: str) -> None:
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 86400,
+        path="/",
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie("refresh_token", path="/")
+
+
 # ─── Encryption (for OAuth tokens at rest) ───────────────────────────────────
 
 
@@ -68,3 +99,28 @@ def encrypt(value: str) -> str:
 
 def decrypt(value: str) -> str:
     return fernet.decrypt(value.encode()).decode()
+
+
+# ─── One-time tokens (password reset, invites) ──────────────────────────────
+
+
+def hash_token(token: str) -> str:
+    """Store only a SHA-256 of emailed one-time tokens, so a database leak
+    doesn't hand out working reset or invite links. The tokens are 256-bit
+    random values, so a fast unsalted hash is enough."""
+    import hashlib
+
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def token_lookup_values(token: str) -> tuple[str, ...]:
+    """Values to match a stored token against: its hash, plus the raw token
+    for links emailed before tokens were hashed (drop after 2027-01-15,
+    when every such link has expired). Old raw tokens are 43-character
+    url-safe strings; a 64-character hex value can only be a stored hash,
+    which must never work as a token itself."""
+    import re
+
+    if re.fullmatch(r"[0-9a-f]{64}", token):
+        return (hash_token(token),)
+    return hash_token(token), token

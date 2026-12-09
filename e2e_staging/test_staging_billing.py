@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import time
+from datetime import datetime
 
 import pytest
 from playwright.sync_api import APIRequestContext, Page, Playwright, expect
@@ -102,7 +103,10 @@ def test_checkout_creates_subscription_then_cancel_keeps_access(page: Page, api:
         _dump_checkout(page)
         raise
     checkout.get_by_role("button", name=re.compile(r"Pay NGN\s*15,000")).click()
-    expect(page.get_by_text("Professional plan activated")).to_be_visible(timeout=90_000)
+    # A new firm is in its 30-day trial, so the plan is booked to start when
+    # the trial ends rather than activated today (no trial days are lost).
+    expect(page.get_by_text("Professional plan booked")).to_be_visible(timeout=90_000)
+    expect(page.get_by_text("Free trial, then Professional")).to_be_visible()
 
     # The payment is recorded and Paystack created a subscription for it
     history = api.get("/billing/history", headers=auth).json()
@@ -116,6 +120,12 @@ def test_checkout_creates_subscription_then_cancel_keeps_access(page: Page, api:
     assert sub, "no Paystack subscription stored: subscription.create never arrived or checkout was a one-off charge"
     assert (sub["plan"], sub["billing_interval"]) == ("pro", "monthly")
     assert sub["current_period_end"]
+    # Still in the trial, and the payment covers one month from the trial's end
+    assert sub["trial_active"] is True
+    assert sub["effective_plan"] == "trial"
+    trial_end = datetime.fromisoformat(sub["trial_ends_at"])
+    period_end = datetime.fromisoformat(sub["current_period_end"])
+    assert 28 <= (period_end - trial_end).days <= 31, (sub["trial_ends_at"], sub["current_period_end"])
 
     # Cancel in the app: the plan stays until the end of the paid month
     page.reload()

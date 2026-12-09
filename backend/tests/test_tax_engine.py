@@ -2,6 +2,7 @@
 """
 Pure unit tests for app.services.tax_engine — no DB, no fixtures.
 """
+
 from decimal import Decimal
 
 from app.services.tax_engine import (

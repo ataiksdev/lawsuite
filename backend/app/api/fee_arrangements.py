@@ -7,11 +7,12 @@ Routes:
   POST  /matters/{matter_id}/fee-arrangements                         — create (deactivates any existing active one)
   PATCH /matters/{matter_id}/fee-arrangements/{fee_arrangement_id}    — update
 """
+
 import uuid
 
 from fastapi import APIRouter, status
 
-from app.core.deps import ScopedDB, AdminUser
+from app.core.deps import AdminUser, ScopedDB
 from app.schemas.fee_arrangement import FeeArrangementCreate, FeeArrangementResponse, FeeArrangementUpdate
 from app.services.fee_arrangement_service import FeeArrangementService
 

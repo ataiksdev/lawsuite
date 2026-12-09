@@ -4,6 +4,8 @@ from celery.schedules import crontab
 
 from app.core.config import settings
 
+# Not deployed: production runs these jobs inside the API instead (app/workers/scheduler.py).
+# Kept for local use and in case a dedicated worker is added later.
 celery_app = Celery(
     "legalops",
     broker=settings.redis_url,

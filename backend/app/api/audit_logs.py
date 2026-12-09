@@ -5,6 +5,7 @@ Audit Log API — read-only, admin-only.
 Routes:
   GET /audit-logs — paginated list of org-scoped audit entries
 """
+
 import math
 
 from fastapi import APIRouter, Query

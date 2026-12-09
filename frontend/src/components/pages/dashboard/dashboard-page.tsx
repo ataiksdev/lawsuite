@@ -33,6 +33,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SetupChecklist } from '@/components/onboarding/setup-checklist';
+import { UserRole } from '@/lib/types';
 
 // ============================================================================
 // Types
@@ -46,6 +48,8 @@ interface DashboardStats {
   totalMembers: number;
   totalClients: number;
 }
+
+const ACTIVE_MATTER_STATUSES = ['intake', 'open', 'pending', 'in_review'] as const;
 
 interface ActivityEntry {
   id: string;
@@ -177,14 +181,17 @@ export function DashboardPage() {
         listClients({ page_size: 1 }),
       ]);
 
-      // Count open matters separately
-      const openRes = await listMatters({ status: 'open', page_size: 1 });
+      // Count active matters: everything not closed or archived, intake included
+      const activeCounts = await Promise.all(
+        ACTIVE_MATTER_STATUSES.map((status) => listMatters({ status, page_size: 1 }))
+      );
+      const activeMatters = activeCounts.reduce((sum, res) => sum + res.total, 0);
 
       // Count pending tasks across all matters (approximation via overdue endpoint)
       const pendingRes = await listOverdueTasks({ page_size: 100 });
 
       setStats({
-        openMatters: openRes.total,
+        openMatters: activeMatters,
         totalMatters: mattersRes.total,
         overdueTasks: overdueRes.total,
         pendingTasks: pendingRes.total,
@@ -195,16 +202,19 @@ export function DashboardPage() {
       setOverdueTasks(overdueRes.items.slice(0, 5));
 
       // Build activity feed from three sources in parallel:
-      // 1. Matter activity logs from the top open matters
+      // 1. Matter activity logs from the most recently updated active matters
       // 2. Recent notes (note_created synthetic entries)
       // 3. Upcoming calendar events (calendar_event synthetic entries)
       const allActivity: ActivityEntry[] = [];
 
       // Source 1 — matter activity logs
-      if (openRes.total > 0) {
-        const recentMatters = await listMatters({ status: 'open', page_size: 5 });
+      if (activeMatters > 0) {
+        const recent = await listMatters({ page_size: 20 });
+        const recentActive = recent.items
+          .filter((m) => (ACTIVE_MATTER_STATUSES as readonly string[]).includes(m.status))
+          .slice(0, 5);
         const activityResults = await Promise.allSettled(
-          recentMatters.items.map((m) =>
+          recentActive.map((m) =>
             apiClient.get<{ items: ActivityEntry[]; total: number }>(
               `/matters/${m.id}/activity`,
               { page_size: 8 }
@@ -306,10 +316,23 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <SetupChecklist
+        clients={stats?.totalClients ?? 0}
+        matters={stats?.totalMatters ?? 0}
+        members={stats?.totalMembers ?? 0}
+        isAdmin={user?.role === UserRole.ADMIN}
+        loading={isLoading || !stats}
+      />
+
+      {/* Stats Grid: hidden for a brand-new firm, where every tile would read 0 */}
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6',
+          !isLoading && stats && stats.totalMatters === 0 && stats.totalClients === 0 && 'hidden'
+        )}
+      >
         <StatCard
-          label="Open Matters"
+          label="Active Matters"
           value={stats?.openMatters ?? 0}
           loading={isLoading}
           onClick={() => navigate('/matters')}

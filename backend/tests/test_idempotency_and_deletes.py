@@ -7,6 +7,7 @@ Covers two related fixes:
   2. Deleting empty Invoices/Clients (hard delete, audit-logged) vs. the
      existing behaviour for non-empty records (void / archive).
 """
+
 import pytest
 from httpx import AsyncClient
 
@@ -16,7 +17,7 @@ REGISTER = {
     "org_name": "Idempotency Test Firm",
     "full_name": "Tolu Bankole",
     "email": "tolu@idempotencytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -46,9 +47,7 @@ async def test_client_create_idempotency_key_returns_same_row(client: AsyncClien
     headers = {"Authorization": f"Bearer {token}"}
     key = "client-retry-key-1"
 
-    first = await client.post(
-        "/clients/", json={"name": "Retry Client", "idempotency_key": key}, headers=headers
-    )
+    first = await client.post("/clients/", json={"name": "Retry Client", "idempotency_key": key}, headers=headers)
     second = await client.post(
         "/clients/", json={"name": "Retry Client (retry)", "idempotency_key": key}, headers=headers
     )
@@ -121,12 +120,8 @@ async def test_invoice_create_idempotency_key_returns_same_row(client: AsyncClie
     headers = {"Authorization": f"Bearer {token}"}
     key = "invoice-retry-key-1"
 
-    first = await client.post(
-        "/invoices", json={"client_id": client_id, "idempotency_key": key}, headers=headers
-    )
-    second = await client.post(
-        "/invoices", json={"client_id": client_id, "idempotency_key": key}, headers=headers
-    )
+    first = await client.post("/invoices", json={"client_id": client_id, "idempotency_key": key}, headers=headers)
+    second = await client.post("/invoices", json={"client_id": client_id, "idempotency_key": key}, headers=headers)
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.json()["id"] == second.json()["id"]

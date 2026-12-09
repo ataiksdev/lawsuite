@@ -11,7 +11,7 @@ from app.core.database import Base
 
 
 class DisbursementType(str, enum.Enum):
-    agency = "agency"      # third-party pass-through — court filing, stamp duty, CAC fees. Not VATable.
+    agency = "agency"  # third-party pass-through — court filing, stamp duty, CAC fees. Not VATable.
     recharge = "recharge"  # firm's own cost recharged to client — courier, printing. VATable.
 
 

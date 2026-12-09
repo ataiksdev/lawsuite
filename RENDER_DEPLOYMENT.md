@@ -35,6 +35,7 @@ The following variables should be set in the Render dashboard for the `legalops-
 |----------|----------|-------------|
 | `NEXT_PUBLIC_API_URL` | Yes | The full URL of your backend service. (Linked automatically if using `render.yaml`) |
 | `NEXT_PUBLIC_ENABLE_DEMO_MODE`| No | Set to `true` to enable demo mode features. |
+| `NEXT_PUBLIC_ENABLE_GOOGLE_SIGNIN`| No | Set to `true` only when the API has `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_SIGNIN_REDIRECT_URI` set. Shows the Google button on the login page. |
 
 ## Notes
 

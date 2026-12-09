@@ -5,6 +5,7 @@ MemberUser (per-matter document CRUD) and AdminUser (firm-wide templates)
 gates, and the only one of the four RLS/role-check routers that had zero
 test coverage after that change.
 """
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -16,7 +17,7 @@ REGISTER = {
     "org_name": "Doc Permissions Firm",
     "full_name": "Femi Adisa",
     "email": "femi@docpermtest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 LINK_PAYLOAD = {
@@ -162,9 +163,7 @@ async def test_viewer_can_still_read_documents(client: AsyncClient):
     viewer_headers = _headers_as(user_id, org_id, "viewer")
     list_resp = await client.get(f"/matters/{matter_id}/documents", headers=viewer_headers)
     assert list_resp.status_code == 200
-    versions_resp = await client.get(
-        f"/matters/{matter_id}/documents/{doc_id}/versions", headers=viewer_headers
-    )
+    versions_resp = await client.get(f"/matters/{matter_id}/documents/{doc_id}/versions", headers=viewer_headers)
     assert versions_resp.status_code == 200
 
 

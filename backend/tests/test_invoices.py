@@ -12,7 +12,7 @@ REGISTER = {
     "org_name": "Invoice Test Firm",
     "full_name": "Bola Adewale",
     "email": "bola@invoicetest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -81,6 +81,36 @@ async def test_draft_invoice_spans_multiple_matters_and_matterless_line(client: 
 
 
 @pytest.mark.asyncio
+async def test_create_invoice_defaults_due_date_to_net_30_when_omitted(client: AsyncClient):
+    """A due_date-less invoice can never be caught by the overdue sweep
+    (it explicitly skips NULL due dates) — so new invoices always get a
+    concrete one unless the caller picks their own."""
+    token, client_id, _matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = await client.post("/invoices", json={"client_id": client_id}, headers=headers)
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["issue_date"] == date.today().isoformat()
+    assert body["due_date"] == (date.today() + timedelta(days=30)).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_create_invoice_respects_explicit_due_date(client: AsyncClient):
+    token, client_id, _matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    explicit_due = (date.today() + timedelta(days=7)).isoformat()
+
+    resp = await client.post(
+        "/invoices",
+        json={"client_id": client_id, "due_date": explicit_due},
+        headers=headers,
+    )
+    assert resp.status_code == 201
+    assert resp.json()["due_date"] == explicit_due
+
+
+@pytest.mark.asyncio
 async def test_issue_assigns_sequential_number_and_requires_line_items(client: AsyncClient):
     token, client_id, matter_a_id, _ = await setup_two_matters(client)
     headers = {"Authorization": f"Bearer {token}"}
@@ -94,7 +124,12 @@ async def test_issue_assigns_sequential_number_and_requires_line_items(client: A
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee 1", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee 1",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -110,7 +145,12 @@ async def test_issue_assigns_sequential_number_and_requires_line_items(client: A
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee 2", "unit_amount_kobo": 2_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee 2",
+                    "unit_amount_kobo": 2_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -158,7 +198,12 @@ async def test_vat_kobo_override_survives_until_next_line_item_mutation(client: 
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -175,7 +220,12 @@ async def test_vat_kobo_override_survives_until_next_line_item_mutation(client: 
     # Adding another line item recomputes vat_kobo away from the override.
     add_item = await client.post(
         f"/invoices/{invoice_id}/line-items",
-        json={"kind": "professional_fee", "description": "Fee 2", "unit_amount_kobo": 500_000, "matter_id": matter_a_id},
+        json={
+            "kind": "professional_fee",
+            "description": "Fee 2",
+            "unit_amount_kobo": 500_000,
+            "matter_id": matter_a_id,
+        },
         headers=headers,
     )
     assert add_item.json()["vat_kobo"] == 112_500  # 7.5% of 1_500_000, recomputed
@@ -191,7 +241,12 @@ async def test_void_blocked_once_payment_recorded(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -225,7 +280,12 @@ async def test_pdf_returns_valid_response(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -246,15 +306,18 @@ async def test_mark_served_requires_bill_of_charges_flag_and_computes_eligible_d
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
     )
     non_boc_issued = await client.post(f"/invoices/{non_boc_draft.json()['id']}/issue", headers=headers)
-    non_boc_mark = await client.post(
-        f"/invoices/{non_boc_issued.json()['id']}/mark-served", json={}, headers=headers
-    )
+    non_boc_mark = await client.post(f"/invoices/{non_boc_issued.json()['id']}/mark-served", json={}, headers=headers)
     assert non_boc_mark.status_code == 422
 
     boc_draft = await client.post(
@@ -263,7 +326,12 @@ async def test_mark_served_requires_bill_of_charges_flag_and_computes_eligible_d
             "client_id": client_id,
             "is_bill_of_charges": True,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -301,19 +369,13 @@ async def test_non_admin_member_blocked_from_all_invoicing_routes(client: AsyncC
     create_resp = await client.post("/invoices", json={"client_id": client_id}, headers=member_headers)
     assert create_resp.status_code == 403
 
-    fee_arrangement_resp = await client.get(
-        f"/matters/{matter_a_id}/fee-arrangements", headers=member_headers
-    )
+    fee_arrangement_resp = await client.get(f"/matters/{matter_a_id}/fee-arrangements", headers=member_headers)
     assert fee_arrangement_resp.status_code == 403
 
-    disbursement_resp = await client.get(
-        f"/matters/{matter_a_id}/disbursements", headers=member_headers
-    )
+    disbursement_resp = await client.get(f"/matters/{matter_a_id}/disbursements", headers=member_headers)
     assert disbursement_resp.status_code == 403
 
-    payment_resp = await client.get(
-        "/invoice-payments", params={"invoice_id": matter_a_id}, headers=member_headers
-    )
+    payment_resp = await client.get("/invoice-payments", params={"invoice_id": matter_a_id}, headers=member_headers)
     assert payment_resp.status_code == 403
 
 
@@ -398,7 +460,9 @@ async def test_dashboard_summary_totals_and_attention_list(client: AsyncClient):
             "invoice_id": paid_id,
             "amount_kobo": paid_invoice["net_payable_kobo"],
             "method": "bank_transfer",
-            "paid_at": "2026-07-22T10:00:00Z",
+            # Today, so it always falls inside the current month (a fixed date
+            # here made the test fail once that month had passed).
+            "paid_at": datetime.now(timezone.utc).isoformat(),
             "reference": f"DASH-{paid_id[:8]}",
         },
         headers=headers,
@@ -449,7 +513,12 @@ async def test_professional_fee_income_this_month(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee only", "unit_amount_kobo": 400_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee only",
+                    "unit_amount_kobo": 400_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -464,8 +533,18 @@ async def test_professional_fee_income_this_month(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Mixed fee", "unit_amount_kobo": 300_000, "matter_id": matter_a_id},
-                {"kind": "disbursement", "description": "Filing fee", "unit_amount_kobo": 150_000, "matter_id": matter_a_id},
+                {
+                    "kind": "professional_fee",
+                    "description": "Mixed fee",
+                    "unit_amount_kobo": 300_000,
+                    "matter_id": matter_a_id,
+                },
+                {
+                    "kind": "disbursement",
+                    "description": "Filing fee",
+                    "unit_amount_kobo": 150_000,
+                    "matter_id": matter_a_id,
+                },
             ],
         },
         headers=headers,
@@ -479,7 +558,12 @@ async def test_professional_fee_income_this_month(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Unpaid fee", "unit_amount_kobo": 250_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Unpaid fee",
+                    "unit_amount_kobo": 250_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -492,7 +576,12 @@ async def test_professional_fee_income_this_month(client: AsyncClient):
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Draft fee", "unit_amount_kobo": 100_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Draft fee",
+                    "unit_amount_kobo": 100_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,

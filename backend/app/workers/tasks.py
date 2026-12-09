@@ -68,6 +68,11 @@ async def _process_drive_change(file_id: str, org_id: str, task) -> None:
                 pass  # File not linked to any matter — silently ignore
 
         except Exception as exc:
+            if task is None:  # run in-process (no Celery): log it, there is no retry queue
+                import logging
+
+                logging.getLogger("app.workers").exception("Drive change %s for org %s failed", file_id, org_id)
+                return
             # Retry with exponential backoff: 60s, 120s, 240s
             raise task.retry(exc=exc, countdown=60 * (2**task.request.retries))
 
@@ -180,6 +185,7 @@ async def _renew_expiring_channels() -> None:
                     org_id=org.id,
                     channel_id=channel["id"],
                     expires_at=expires_at,
+                    channel_token=channel.get("token"),
                 )
             except Exception:
                 pass  # Log and continue — don't let one failure block others
@@ -206,9 +212,7 @@ async def _send_task_due_soon_emails() -> None:
     from app.services.task_service import TaskService
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -219,9 +223,7 @@ async def _send_task_due_soon_emails() -> None:
                 assignee_ids = {row["assigned_to"] for row in rows if row["assigned_to"]}
                 if not assignee_ids:
                     continue
-                users = (
-                    await db.execute(select(User).where(User.id.in_(assignee_ids)))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(assignee_ids)))).scalars().all()
                 users_by_id = {user.id: user for user in users}
 
                 for row in rows:
@@ -267,9 +269,7 @@ async def _send_calendar_event_due_emails() -> None:
     from app.services.notification_preferences import should_send
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -277,14 +277,10 @@ async def _send_calendar_event_due_emails() -> None:
                 if not rows:
                     continue
 
-                recipient_ids = {
-                    rid for row in rows for rid in (row["assigned_to"], row["created_by"]) if rid
-                }
+                recipient_ids = {rid for row in rows for rid in (row["assigned_to"], row["created_by"]) if rid}
                 if not recipient_ids:
                     continue
-                users = (
-                    await db.execute(select(User).where(User.id.in_(recipient_ids)))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(recipient_ids)))).scalars().all()
                 users_by_id = {user.id: user for user in users}
 
                 for row in rows:
@@ -348,9 +344,7 @@ async def _send_weekly_digest_emails() -> None:
     from app.services.task_service import TaskService
 
     async with worker_session() as db:
-        orgs = (
-            await db.execute(select(Organisation).where(Organisation.is_active == True))
-        ).scalars().all()
+        orgs = (await db.execute(select(Organisation).where(Organisation.is_active == True))).scalars().all()
 
         for org in orgs:
             try:
@@ -369,9 +363,7 @@ async def _send_weekly_digest_emails() -> None:
                 if not by_user:
                     continue
 
-                users = (
-                    await db.execute(select(User).where(User.id.in_(by_user.keys())))
-                ).scalars().all()
+                users = (await db.execute(select(User).where(User.id.in_(by_user.keys())))).scalars().all()
 
                 for user in users:
                     try:
@@ -420,15 +412,21 @@ async def _send_trial_ending_emails(now=None) -> int:
     reminded = 0
     async with worker_session() as db:
         orgs = (
-            await db.execute(
-                select(Organisation).where(
-                    Organisation.is_active == True,  # noqa: E712
-                    Organisation.trial_used == False,  # noqa: E712
-                    Organisation.trial_ends_at.is_not(None),
-                    Organisation.trial_ends_at > now,
+            (
+                await db.execute(
+                    select(Organisation).where(
+                        Organisation.is_active == True,  # noqa: E712
+                        Organisation.trial_used == False,  # noqa: E712
+                        # Firms that already paid during the trial need no reminder
+                        Organisation.plan == "free",
+                        Organisation.trial_ends_at.is_not(None),
+                        Organisation.trial_ends_at > now,
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         for org in orgs:
             try:

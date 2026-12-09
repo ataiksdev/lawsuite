@@ -17,6 +17,7 @@ import { UnauthenticatedLayout } from './unauthenticated-layout';
 import { useAuthStore } from '@/lib/auth-store';
 import { navigate } from '@/lib/router';
 import apiClient, { ApiClientError } from '@/lib/api-client';
+import { LegalNotice } from '@/components/legal/legal-notice';
 
 interface BackendAuthUser {
   id: string;
@@ -42,7 +43,6 @@ interface CompleteSignupResponse {
   organisation: BackendAuthOrganisation;
   tokens: {
     access_token: string;
-    refresh_token: string;
     token_type: string;
     expires_in: number;
   };
@@ -87,8 +87,9 @@ export function OnboardingPage() {
         { skipAuth: true }
       );
 
-      // Store tokens and load into auth store
-      apiClient.setTokens(response.tokens.access_token, response.tokens.refresh_token);
+      // Store the access token and load into auth store — refresh token
+      // arrived as an httpOnly cookie on this same response.
+      apiClient.setAccessToken(response.tokens.access_token);
       await useAuthStore.getState().refreshAuth();
 
       toast.success(`Welcome to Lawmate! "${trimmed}" is all set.`, {
@@ -171,6 +172,8 @@ export function OnboardingPage() {
                 </>
               )}
             </Button>
+
+            <LegalNotice action="creating your workspace" />
           </form>
         </CardContent>
       </Card>

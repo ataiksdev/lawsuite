@@ -6,8 +6,6 @@
 import type { ApiError } from './types';
 import { resolveMockRequest } from './mock-api';
 
-const ACCESS_TOKEN_KEY = 'lawsuite_access_token';
-const REFRESH_TOKEN_KEY = 'lawsuite_refresh_token';
 export const DEMO_MODE_KEY = 'lawsuite_demo_mode';
 
 export function isDemoModeActive(): boolean {
@@ -15,7 +13,12 @@ export function isDemoModeActive(): boolean {
   return localStorage.getItem(DEMO_MODE_KEY) === 'true';
 }
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+// In production/preview, API calls go through the same-origin Vercel rewrite
+// (see vercel.json: /api/* -> the Render backend) so the refresh-token cookie
+// is first-party. Local `next dev` has no such proxy, so it still needs to
+// point straight at the local backend — use `vercel dev` instead to exercise
+// the real proxy + cookie behaviour.
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
 
 // ============================================================================
 // Error Classes
@@ -137,27 +140,41 @@ class ApiClient {
   // --------------------------------------------------------------------------
   // Token Management
   // --------------------------------------------------------------------------
+  //
+  // The refresh token never touches JS at all — it's an httpOnly cookie set
+  // directly by the backend (see app/core/security.py's set_refresh_cookie),
+  // sent automatically on same-origin requests to /auth/refresh. Only the
+  // short-lived access token lives here, and only in memory: it does NOT
+  // persist across a full page reload (see hydrateSession() below), which
+  // is the point — nothing readable by an XSS payload survives on disk.
+
+  private accessToken: string | null = null;
 
   getAccessToken(): string | null {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem(ACCESS_TOKEN_KEY);
+    return this.accessToken;
   }
 
-  getRefreshToken(): string | null {
-    if (typeof window === 'undefined') return null;
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
+  setAccessToken(accessToken: string): void {
+    this.accessToken = accessToken;
   }
 
-  setTokens(accessToken: string, refreshToken: string): void {
-    if (typeof window === 'undefined') return;
-    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  /** Call once on app boot: exchanges the httpOnly refresh cookie for a
+   * fresh access token, since the in-memory one doesn't survive a reload.
+   * Resolves to false (not thrown) if there's no valid session. */
+  async hydrateSession(): Promise<boolean> {
+    const token = await this.doRefreshToken();
+    return token !== null;
   }
 
-  clearTokens(): void {
-    if (typeof window === 'undefined') return;
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  /** Clears the in-memory access token and asks the backend to clear the
+   * refresh cookie (JS can't clear an httpOnly cookie itself). */
+  async logout(): Promise<void> {
+    this.accessToken = null;
+    try {
+      await fetch(`${this.baseUrl}/auth/logout`, { method: 'POST' });
+    } catch {
+      // Best-effort — the access token is already gone from memory either way.
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -262,7 +279,7 @@ class ApiClient {
           const data = await retryResponse.json();
           return this.runResponseInterceptors(data) as T;
         } else {
-          this.clearTokens();
+          this.accessToken = null;
           throw new UnauthorizedError('Session expired. Please log in again.');
         }
       }
@@ -319,20 +336,17 @@ class ApiClient {
   }
 
   private async doRefreshToken(): Promise<string | null> {
-    const refreshToken = this.getRefreshToken();
-    if (!refreshToken) return null;
     try {
-      const response = await fetch(`${this.baseUrl}/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
-      if (!response.ok) { this.clearTokens(); return null; }
+      // No body — the refresh token travels only as the httpOnly cookie,
+      // sent automatically since this is a same-origin request (see
+      // vercel.json's /api/* rewrite).
+      const response = await fetch(`${this.baseUrl}/auth/refresh`, { method: 'POST' });
+      if (!response.ok) { this.accessToken = null; return null; }
       const data = await response.json();
-      this.setTokens(data.access_token, data.refresh_token);
+      this.accessToken = data.access_token;
       return data.access_token;
     } catch {
-      this.clearTokens();
+      this.accessToken = null;
       return null;
     }
   }
@@ -343,8 +357,10 @@ class ApiClient {
 
   private async handleError(response: Response, isMutating = false): Promise<Error> {
     let errorData: ApiError = { detail: 'An unexpected error occurred' };
+    let serverSentDetail = false;
     try {
       errorData = await response.json();
+      serverSentDetail = Boolean(errorData?.detail);
     } catch {
       // Use default if JSON parse fails
     }
@@ -385,7 +401,7 @@ class ApiClient {
       case 503:
         // A 503 with a JSON detail is a deliberate server answer (for example
         // "billing is not set up yet"), not a timeout: show it as-is.
-        if (detail) return new ApiClientError(503, detail);
+        if (serverSentDetail) return new ApiClientError(503, detail);
         return new NetworkError(
           isMutating
             ? "The server didn't respond in time — this action may have already completed. Refresh and check before retrying."

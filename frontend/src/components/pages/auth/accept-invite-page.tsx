@@ -18,6 +18,7 @@ import { navigate } from '@/lib/router';
 import { useAuthStore } from '@/lib/auth-store';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { LegalNotice } from '@/components/legal/legal-notice';
 
 interface InviteInfo {
   email: string;
@@ -354,6 +355,8 @@ export function AcceptInvitePage() {
                 'Join Organisation'
               )}
             </Button>
+
+            <LegalNotice action="joining" />
           </form>
 
           <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-6">

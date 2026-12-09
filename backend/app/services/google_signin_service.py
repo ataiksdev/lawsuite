@@ -22,7 +22,7 @@ Flow:
 
 import uuid
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,11 +61,18 @@ class GoogleSignInService:
         )
         return url
 
-    async def exchange_code_and_login(self, code: str, state: str) -> tuple[User, Organisation, TokenResponse, bool]:
+    async def exchange_code_and_login(
+        self, code: str, state: str
+    ) -> tuple[User, Organisation | None, str, str, int, bool]:
         """
         Exchange the authorization code for user info, then upsert the user.
 
-        Returns (user, org, tokens, is_new_user).
+        Returns (user, org, access_token, refresh_token, expires_in, is_new_user).
+        Raw token strings rather than a TokenResponse/cookie, because the
+        caller (GET /auth/google/callback) is a redirect — it needs the
+        access token to build the redirect URL *before* it can construct
+        the RedirectResponse object that the refresh-token cookie must be
+        set on (a cookie set on any other Response is silently dropped).
         is_new_user=True means the frontend should show org setup.
 
         Account linking rules:
@@ -151,12 +158,9 @@ class GoogleSignInService:
             # User has no valid active org — return a provisional token with no org_id.
             # Frontend will POST /auth/google/complete-signup to create the org.
             await self.db.commit()
-            provisional_token = TokenResponse(
-                access_token=_create_provisional_token(user.id),
-                refresh_token="",
-                expires_in=600,  # 10 minutes to complete setup
-            )
-            return user, None, provisional_token, True
+            # 10 minutes to complete setup; no refresh token involved — this
+            # is not a real session yet, just a pointer back to this user.
+            return user, None, _create_provisional_token(user.id), "", 600, True
 
         if not org.is_active:
             raise HTTPException(
@@ -167,21 +171,13 @@ class GoogleSignInService:
         await self.db.commit()
         await self.db.refresh(user)
 
-        tokens = TokenResponse(
-            access_token=create_access_token(
-                subject=str(user.id),
-                org_id=str(org.id),
-                role=role,
-            ),
-            refresh_token=create_refresh_token(
-                subject=str(user.id),
-                org_id=str(org.id),
-            ),
-            expires_in=settings.access_token_expire_minutes * 60,
-        )
-        return user, org, tokens, is_new
+        access_token = create_access_token(str(user.id), str(org.id), role, user.token_version)
+        refresh_token = create_refresh_token(str(user.id), str(org.id), user.token_version)
+        return user, org, access_token, refresh_token, settings.access_token_expire_minutes * 60, is_new
 
-    async def complete_signup(self, user_id: uuid.UUID, org_name: str) -> tuple[User, Organisation, TokenResponse]:
+    async def complete_signup(
+        self, user_id: uuid.UUID, org_name: str, response: Response
+    ) -> tuple[User, Organisation, TokenResponse]:
         """
         Called after OAuth sign-in when a new Google user needs to create their org.
         Validates the provisional token server-side (token type check done in route).
@@ -240,18 +236,9 @@ class GoogleSignInService:
         await self.db.refresh(org)
         await self.db.refresh(user)
 
-        tokens = TokenResponse(
-            access_token=create_access_token(
-                subject=str(user.id),
-                org_id=str(org.id),
-                role=UserRole.admin,
-            ),
-            refresh_token=create_refresh_token(
-                subject=str(user.id),
-                org_id=str(org.id),
-            ),
-            expires_in=settings.access_token_expire_minutes * 60,
-        )
+        from app.services.auth_service import _build_tokens
+
+        tokens = _build_tokens(user.id, org.id, UserRole.admin, user.token_version, response)
         return user, org, tokens
 
     async def _fetch_user_info(self, code: str) -> dict:
@@ -303,7 +290,7 @@ def _create_provisional_token(user_id: uuid.UUID) -> str:
     """
     from datetime import timedelta
 
-    from jose import jwt
+    import jwt
 
     expire = __import__("datetime").datetime.now(__import__("datetime").timezone.utc) + timedelta(minutes=10)
     return jwt.encode(

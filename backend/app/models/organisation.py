@@ -42,6 +42,10 @@ class Organisation(Base):
     # Drive webhook channel (Phase 6)
     drive_webhook_channel_id: Mapped[str | None] = mapped_column(String(255))
     drive_webhook_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Random secret set on the watch channel at creation time; Google echoes
+    # it back as X-Goog-Channel-Token on every notification, so webhooks.py
+    # can verify a call actually came from Google and not a guessed channel_id.
+    drive_webhook_token: Mapped[str | None] = mapped_column(String(255))
 
     # Trial and feature flags
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

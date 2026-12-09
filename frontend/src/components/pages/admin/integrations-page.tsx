@@ -7,7 +7,7 @@ import {
   RefreshCw,
   FolderSync,
   FileText,
-  Mail,
+  CalendarDays,
   ExternalLink,
   Shield,
   Loader2,
@@ -361,7 +361,7 @@ export function IntegrationsPage() {
                       <AlertDialogHeader>
                         <AlertDialogTitle>Disconnect Google Workspace?</AlertDialogTitle>
                         <AlertDialogDescription className="space-y-2">
-                          <p>This will stop Drive, Docs, Gmail, and webhook access for this organisation.</p>
+                          <p>This will stop Drive, Docs and Calendar access for this organisation.</p>
                           <p className="mt-2 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400">
                             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                             <span>Previously synced data stays in Lawmate, but it will no longer update automatically.</span>
@@ -389,14 +389,14 @@ export function IntegrationsPage() {
                       Connect Google Workspace
                     </h3>
                     <p className="mb-4 text-xs text-slate-500">
-                      Lawmate will request access to your Google Workspace so matters can use Drive, Docs, and Gmail features.
+                      Lawmate only sees the Drive files and folders it creates for you, plus the calendar events you send to Google Calendar. It never reads the rest of your Drive or your email.
                     </p>
                     <div className="mb-6 space-y-2 text-left">
                       {[
                         'Auto-create matter folders in Google Drive',
                         'Generate document templates from Google Docs',
-                        'Link emails from Gmail to matters',
-                        'Set up Drive webhooks for real-time file monitoring',
+                        'Send court dates and deadlines to Google Calendar',
+                        'See in Lawmate when a matter document is edited in Drive',
                       ].map((feature) => (
                         <div key={feature} className="flex items-start gap-2">
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -437,16 +437,16 @@ export function IntegrationsPage() {
                   title="Google Docs"
                   description="Use document templates and generate legal documents."
                   isActive={isConnected}
-                  stat={googleScopes.some((scope) => scope.includes('documents')) ? 'Enabled' : 'Unavailable'}
+                  stat={googleScopes.some((scope) => scope.includes('documents') || scope.includes('drive')) ? 'Enabled' : 'Unavailable'}
                   statLabel="document access"
                 />
                 <FeatureCard
-                  icon={Mail}
-                  title="Gmail"
-                  description="Link client emails to matters automatically."
+                  icon={CalendarDays}
+                  title="Google Calendar"
+                  description="Send court dates and deadlines from a matter to Google Calendar."
                   isActive={isConnected}
-                  stat={googleScopes.some((scope) => scope.includes('gmail')) ? 'Enabled' : 'Unavailable'}
-                  statLabel="mail access"
+                  stat={googleScopes.some((scope) => scope.includes('calendar')) ? 'Enabled' : 'Unavailable'}
+                  statLabel="calendar access"
                 />
               </div>
             </div>

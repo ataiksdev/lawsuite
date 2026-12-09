@@ -11,7 +11,7 @@ export const LEGAL_EFFECTIVE_DATE = '1 January 2027';
 export const LEGAL_ENTITY = {
   name: 'AESIR TECHNOLOGIES',
   rcNumber: '[RC number to be added]',
-  address: 'Wuse, Abuja, Nigeria',
+  address: '[Street address], Wuse, Abuja, Nigeria',
   privacyEmail: 'privacy@lawmate.com.ng',
   supportEmail: 'support@lawmate.com.ng',
   dpoName: '[Data Protection Officer name]',

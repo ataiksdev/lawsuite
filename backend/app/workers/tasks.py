@@ -68,6 +68,11 @@ async def _process_drive_change(file_id: str, org_id: str, task) -> None:
                 pass  # File not linked to any matter — silently ignore
 
         except Exception as exc:
+            if task is None:  # run in-process (no Celery): log it, there is no retry queue
+                import logging
+
+                logging.getLogger("app.workers").exception("Drive change %s for org %s failed", file_id, org_id)
+                return
             # Retry with exponential backoff: 60s, 120s, 240s
             raise task.retry(exc=exc, countdown=60 * (2**task.request.retries))
 

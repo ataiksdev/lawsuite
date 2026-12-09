@@ -28,6 +28,7 @@ from app.models.notification import Notification
 from app.models.organisation import Organisation
 from app.models.payment import Payment, PaymentMethod
 from app.models.report import Report
+from app.models.scheduled_job_run import ScheduledJobRun
 from app.models.task import Task, TaskPriority, TaskStatus
 from app.models.task_comment import TaskComment
 from app.models.task_document_link import TaskDocumentLink
@@ -35,6 +36,7 @@ from app.models.task_watcher import TaskWatcher
 from app.models.user import OrganisationMember, User
 
 __all__ = [
+    "ScheduledJobRun",
     "Organisation",
     "User",
     "OrganisationMember",

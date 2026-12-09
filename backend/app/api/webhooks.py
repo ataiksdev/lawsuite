@@ -1,4 +1,5 @@
 # backend/app/api/webhooks.py
+import asyncio
 import hmac
 import json
 import logging
@@ -81,9 +82,19 @@ async def _verify_channel_and_get_org_id(channel_id: str, channel_token: str) ->
         return str(org.id)
 
 
-async def _enqueue_drive_change(org_id: str, resource_id: str) -> None:
-    from app.workers.tasks import process_drive_change
+_background_jobs: set = set()
 
+
+async def _enqueue_drive_change(org_id: str, resource_id: str) -> None:
+    from app.core.config import settings
+    from app.workers.tasks import _process_drive_change, process_drive_change
+
+    if not settings.is_redis_configured:
+        # No Celery broker in staging/production: process it in this process.
+        job = asyncio.create_task(_process_drive_change(file_id=resource_id, org_id=org_id, task=None))
+        _background_jobs.add(job)  # keep a reference until it finishes
+        job.add_done_callback(_background_jobs.discard)
+        return
     process_drive_change.delay(
         file_id=resource_id,
         org_id=org_id,

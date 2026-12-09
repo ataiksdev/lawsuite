@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # App
     app_env: str = "development"
     app_url: str = "http://localhost:8000"
+    # Run the daily/weekly jobs inside the API (app/workers/scheduler.py).
+    # Unset = on in staging and production only.
+    scheduler_enabled: bool | None = None
     frontend_url: str = ""
     # Dev-only default. Production MUST override this via the CORS_ORIGINS
     # env var (see main.py's startup check) — set it to the real frontend
@@ -132,6 +135,12 @@ class Settings(BaseSettings):
     @property
     def is_staging(self) -> bool:
         return self.app_env == "staging"
+
+    @property
+    def run_scheduler(self) -> bool:
+        if self.scheduler_enabled is not None:
+            return self.scheduler_enabled
+        return self.is_production or self.is_staging
 
     @property
     def is_development(self) -> bool:

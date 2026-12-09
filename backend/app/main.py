@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -38,7 +40,18 @@ async def lifespan(app: FastAPI):
             "CORS_ORIGINS must be set to the production frontend origin(s) — "
             "it is currently empty or still the local-dev default."
         )
-    yield
+    scheduler = None
+    if settings.run_scheduler:
+        from app.workers.scheduler import scheduler_loop
+
+        scheduler = asyncio.create_task(scheduler_loop())
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await scheduler
 
 
 app = FastAPI(

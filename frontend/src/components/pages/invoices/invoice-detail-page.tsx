@@ -99,10 +99,9 @@ export function InvoiceDetailPage() {
     setIsLoading(true);
     setError(null);
     try {
-      const [inv, mattersRes] = await Promise.all([
-        getInvoice(invoiceId),
-        listMatters({ page_size: 100 }),
-      ]);
+      const inv = await getInvoice(invoiceId);
+      // Only the invoice's own client's matters can be billed on it.
+      const mattersRes = await listMatters({ client_id: inv.client_id, page_size: 100 });
       setInvoice(inv);
       setMatters(mattersRes.items);
       syncTaxOverrideInputs(inv);

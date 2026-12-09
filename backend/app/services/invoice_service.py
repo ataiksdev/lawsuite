@@ -274,11 +274,19 @@ class InvoiceService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found")
         return client
 
-    async def _validate_matter(self, matter_id: uuid.UUID, org_id: uuid.UUID) -> Matter:
+    async def _validate_matter(
+        self, matter_id: uuid.UUID, org_id: uuid.UUID, client_id: uuid.UUID | None = None
+    ) -> Matter:
         result = await self.db.execute(select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id))
         matter = result.scalar_one_or_none()
         if not matter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found")
+        # An invoice bills one client, so every matter on it must be that client's.
+        if client_id is not None and matter.client_id != client_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Matter belongs to a different client than this invoice",
+            )
         return matter
 
     async def _validate_fee_arrangement(
@@ -336,7 +344,7 @@ class InvoiceService:
         invoice.net_payable_kobo = invoice.total_kobo - invoice.wht_kobo
 
     async def _build_line_item(
-        self, org_id: uuid.UUID, invoice_id: uuid.UUID, data: InvoiceLineItemCreate
+        self, org_id: uuid.UUID, invoice_id: uuid.UUID, data: InvoiceLineItemCreate, client_id: uuid.UUID
     ) -> InvoiceLineItem:
         matter_id = data.matter_id
         fee_arrangement_id = data.fee_arrangement_id
@@ -371,7 +379,7 @@ class InvoiceService:
             is_wht_applicable = False
 
         if matter_id is not None:
-            await self._validate_matter(matter_id, org_id)
+            await self._validate_matter(matter_id, org_id, client_id)
         if fee_arrangement_id is not None:
             await self._validate_fee_arrangement(fee_arrangement_id, matter_id, org_id)
 
@@ -456,7 +464,7 @@ class InvoiceService:
         await self.db.flush()
 
         for line_item_data in data.line_items:
-            await self._build_line_item(org_id, invoice.id, line_item_data)
+            await self._build_line_item(org_id, invoice.id, line_item_data, data.client_id)
 
         await self.db.flush()
         await self.db.refresh(invoice, attribute_names=["line_items"])
@@ -665,7 +673,7 @@ class InvoiceService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Cannot add line items to an invoice that is not a draft",
             )
-        await self._build_line_item(org_id, invoice.id, data)
+        await self._build_line_item(org_id, invoice.id, data, invoice.client_id)
         await self.db.flush()
         await self.db.refresh(invoice, attribute_names=["line_items"])
         self._recompute_totals(invoice)
@@ -692,7 +700,7 @@ class InvoiceService:
 
         update_data = data.model_dump(exclude_unset=True)
         if "matter_id" in update_data and update_data["matter_id"] is not None:
-            await self._validate_matter(update_data["matter_id"], org_id)
+            await self._validate_matter(update_data["matter_id"], org_id, invoice.client_id)
         if "fee_arrangement_id" in update_data and update_data["fee_arrangement_id"] is not None:
             effective_matter_id = update_data.get("matter_id", line_item.matter_id)
             await self._validate_fee_arrangement(update_data["fee_arrangement_id"], effective_matter_id, org_id)

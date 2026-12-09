@@ -248,7 +248,7 @@ export function ClientDetailPage() {
       try {
         const refreshed = await getClient(client.id);
         setClient(refreshed);
-        toast.success(`"${client.name}" has been archived.`);
+        toast.success(`"${client.name}" and its matters and tasks have been archived.`);
       } catch (checkErr) {
         if (checkErr instanceof ApiClientError && checkErr.status === 404) {
           toast.success(`"${client.name}" had no matters or invoices and was permanently deleted.`);
@@ -383,7 +383,8 @@ export function ClientDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove Client</AlertDialogTitle>
             <AlertDialogDescription>
-              This will archive "{client.name}" — or permanently delete it if it has no matters or invoices.
+              This will archive "{client.name}" along with all of its matters and their tasks, or permanently
+              delete it if it has no matters or invoices.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

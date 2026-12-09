@@ -221,7 +221,7 @@ function NoteViewer({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           {/* Back button visible only on mobile (xl hides when left panel is visible) */}
           <Button
-            size="icon"
+            size="icon" aria-label="Close"
             variant="ghost"
             className="xl:hidden h-8 w-8 text-slate-400 shrink-0"
             onClick={onClose}
@@ -271,7 +271,7 @@ function NoteViewer({
               Edit
             </Button>
           )}
-          <Button size="icon" variant="ghost" className="hidden xl:flex h-8 w-8 text-slate-400" onClick={onClose}>
+          <Button size="icon" aria-label="Close" variant="ghost" className="hidden xl:flex h-8 w-8 text-slate-400" onClick={onClose}>
             <X className="h-4 w-4" />
           </Button>
         </div>

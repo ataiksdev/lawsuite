@@ -33,6 +33,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { SetupChecklist } from '@/components/onboarding/setup-checklist';
+import { UserRole } from '@/lib/types';
 
 // ============================================================================
 // Types
@@ -314,8 +316,21 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+      <SetupChecklist
+        clients={stats?.totalClients ?? 0}
+        matters={stats?.totalMatters ?? 0}
+        members={stats?.totalMembers ?? 0}
+        isAdmin={user?.role === UserRole.ADMIN}
+        loading={isLoading || !stats}
+      />
+
+      {/* Stats Grid: hidden for a brand-new firm, where every tile would read 0 */}
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6',
+          !isLoading && stats && stats.totalMatters === 0 && stats.totalClients === 0 && 'hidden'
+        )}
+      >
         <StatCard
           label="Active Matters"
           value={stats?.openMatters ?? 0}

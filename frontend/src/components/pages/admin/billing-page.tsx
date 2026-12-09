@@ -14,6 +14,8 @@ import {
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/auth-store';
+import { SUPPORT_EMAIL, whatsappLink } from '@/lib/contact';
+import { clearIntendedPlan, getIntendedPlan } from '@/lib/intended-plan';
 import { extractErrorMessage, handleApiError } from '@/lib/error-utils';
 import { UserRole } from '@/lib/types';
 import {
@@ -111,6 +113,7 @@ function PlanCard({
   currentInterval,
   interval,
   isBusy,
+  isPicked = false,
   onUpgrade,
 }: {
   plan: PlanEntry;
@@ -118,13 +121,15 @@ function PlanCard({
   currentInterval: BillingInterval | null;
   interval: BillingInterval;
   isBusy: boolean;
+  isPicked?: boolean;
   onUpgrade: (plan: PaidBillingPlan) => Promise<void>;
 }) {
   const price = planPrice(plan, interval);
   const comparableCurrentPlan = currentPlan === 'trial' ? 'free' : currentPlan;
   const currentRank = PLAN_ORDER[comparableCurrentPlan];
   const targetRank = PLAN_ORDER[plan.id];
-  const samePlan = plan.id === currentPlan || (currentPlan === 'trial' && plan.id === 'free');
+  const onTrial = currentPlan === 'trial';
+  const samePlan = plan.id === currentPlan;
   // Same plan on the other interval (e.g. monthly -> annual) is a switch, not "current".
   const isCurrent = samePlan && (plan.id === 'free' || !currentInterval || currentInterval === interval);
   const isDowngrade = targetRank < currentRank;
@@ -140,14 +145,22 @@ function PlanCard({
     <Card
       className={cn(
         'relative border-slate-200/80 dark:border-slate-700/80',
-        plan.popular && 'border-emerald-300 shadow-lg shadow-emerald-100/50 dark:border-emerald-700 dark:shadow-emerald-900/20'
+        plan.popular && 'border-emerald-300 shadow-lg shadow-emerald-100/50 dark:border-emerald-700 dark:shadow-emerald-900/20',
+        isPicked && 'ring-2 ring-emerald-500'
       )}
     >
+      {isPicked && !plan.popular && (
+        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+          <Badge className="border-emerald-600 bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
+            You picked this
+          </Badge>
+        </div>
+      )}
       {plan.popular && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
           <Badge className="border-emerald-600 bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
             <Star className="mr-1 h-3 w-3" />
-            Most Popular
+            Best for teams
           </Badge>
         </div>
       )}
@@ -177,9 +190,15 @@ function PlanCard({
           <Button variant="outline" className="w-full" disabled>
             Current Plan
           </Button>
-        ) : plan.id === 'free' || isDowngrade ? (
+        ) : plan.id === 'free' && onTrial ? (
           <Button variant="outline" className="w-full" disabled>
-            Downgrade via Support
+            Yours after the trial if you don&apos;t pick a plan
+          </Button>
+        ) : plan.id === 'free' || isDowngrade ? (
+          <Button variant="outline" className="w-full" asChild>
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Change my Lawmate plan')}`}>
+              Email us to downgrade
+            </a>
           </Button>
         ) : (
           <Button
@@ -257,6 +276,7 @@ export function BillingPage() {
   const [checkoutPlan, setCheckoutPlan] = useState<PaidBillingPlan | null>(null);
   const [interval, setBillingInterval] = useState<BillingInterval>('monthly');
   const [isCancelling, setIsCancelling] = useState(false);
+  const [intendedPlan] = useState(() => getIntendedPlan());
   const [isVerifyingCheckout, setIsVerifyingCheckout] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<{
     tone: 'success' | 'warning' | 'error';
@@ -280,6 +300,7 @@ export function BillingPage() {
       setMemberCount(subscriptionResponse.usage?.seats ?? membersResponse.length);
       setMatterCount(subscriptionResponse.usage?.active_matters ?? mattersResponse.total);
       if (subscriptionResponse.billing_interval) setBillingInterval(subscriptionResponse.billing_interval);
+      else if (intendedPlan) setBillingInterval(intendedPlan.interval);
       setBillingHistory(historyResponse);
       return subscriptionResponse;
     } catch (err) {
@@ -336,6 +357,7 @@ export function BillingPage() {
                 title: `${planName(result.plan)} plan activated`,
                 detail: 'Your payment was confirmed and your subscription is now active.',
               });
+              clearIntendedPlan();
               toast.success(`Payment confirmed. Your ${planName(result.plan)} plan is active.`);
               await loadBilling();
             } catch (err) {
@@ -440,15 +462,16 @@ export function BillingPage() {
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {subscription.trial_active && (
-                    <Badge className="border-purple-200 bg-purple-100 px-2 py-1 text-xs font-semibold text-purple-700">
-                      <Clock className="mr-1 h-3 w-3" />
-                      Trial Active
+                  {subscription.trial_active ? (
+                    <Badge className={cn('border px-3 py-1 text-sm font-semibold', BADGE_CLASS.trial)}>
+                      <Clock className="mr-1 h-3.5 w-3.5" />
+                      Free trial, all features
+                    </Badge>
+                  ) : (
+                    <Badge className={cn('border px-3 py-1 text-sm font-semibold', BADGE_CLASS[currentPlanConfig.id])}>
+                      {currentPlanConfig.name}
                     </Badge>
                   )}
-                  <Badge className={cn('border px-3 py-1 text-sm font-semibold', BADGE_CLASS[currentPlanConfig.id])}>
-                    {currentPlanConfig.name}
-                  </Badge>
                 </div>
               </div>
             </CardHeader>
@@ -463,7 +486,9 @@ export function BillingPage() {
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
                   <p className="mb-1 text-xs text-slate-500">Price</p>
                   <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {subscription.amount_kobo === 0
+                    {subscription.trial_active
+                      ? 'Nothing to pay during the trial'
+                      : subscription.amount_kobo === 0
                       ? 'Free'
                       : `₦${subscription.amount_ngn.toLocaleString('en-NG')}${
                           subscription.billing_interval === 'annually' ? '/year' : '/month'
@@ -472,12 +497,6 @@ export function BillingPage() {
                   {subscription.current_period_end && !subscription.plan_expires_at && (
                     <p className="mt-0.5 text-xs text-slate-500">Renews {formatDate(subscription.current_period_end)}</p>
                   )}
-                </div>
-                <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
-                  <p className="mb-1 text-xs text-slate-500">Paystack Customer</p>
-                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {subscription.paystack_customer_code || 'Not created yet'}
-                  </p>
                 </div>
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
                   <p className="mb-1 text-xs text-slate-500">Active Features</p>
@@ -496,10 +515,12 @@ export function BillingPage() {
                 <div className="mb-4 flex items-center gap-3 rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 dark:border-purple-800 dark:bg-purple-950/20">
                   <Clock className="h-4 w-4 shrink-0 text-purple-600" />
                   <div className="text-sm">
-                    <span className="font-medium text-purple-800 dark:text-purple-300">Free trial active — </span>
+                    <span className="font-medium text-purple-800 dark:text-purple-300">
+                      Your free trial ends {formatDate(subscription.trial_ends_at)}.{' '}
+                    </span>
                     <span className="text-purple-700 dark:text-purple-400">
-                      ends {formatDate(subscription.trial_ends_at)}. You have the paid features until then;
-                      choose a plan below to keep them.
+                      Until then you have every feature. Choose a plan below to keep them. If you don&apos;t, the firm
+                      moves to the Free plan (1 seat, 5 active matters, no Drive or reports). Nothing is deleted.
                     </span>
                   </div>
                 </div>
@@ -566,7 +587,7 @@ export function BillingPage() {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 pt-3">
               {PLANS.map((plan) => (
                 <PlanCard
                   key={plan.id}
@@ -575,11 +596,33 @@ export function BillingPage() {
                   currentInterval={subscription.billing_interval}
                   interval={interval}
                   isBusy={checkoutPlan === plan.id}
+                  isPicked={intendedPlan?.plan === plan.id && subscription.trial_active}
                   onUpgrade={handleUpgrade}
                 />
               ))}
             </div>
           </div>
+
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Questions about plans, or need more than 25 seats? Email{' '}
+            <a className="font-medium text-emerald-700 underline dark:text-emerald-400" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
+            </a>
+            {whatsappLink() && (
+              <>
+                {' '}or{' '}
+                <a
+                  className="font-medium text-emerald-700 underline dark:text-emerald-400"
+                  href={whatsappLink() ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  message us on WhatsApp
+                </a>
+              </>
+            )}
+            .
+          </p>
 
           <Card className="border-slate-200/80 dark:border-slate-700/80">
             <CardHeader className="pb-3">

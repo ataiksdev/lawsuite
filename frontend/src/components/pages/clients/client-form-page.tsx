@@ -219,6 +219,7 @@ export function ClientFormPage() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Go back"
             onClick={handleCancel}
             className="h-9 w-9 text-slate-500 hover:text-slate-700"
           >
@@ -248,6 +249,7 @@ export function ClientFormPage() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Go back"
             onClick={handleCancel}
             className="h-9 w-9 text-slate-500 hover:text-slate-700"
           >
@@ -276,6 +278,7 @@ export function ClientFormPage() {
         <Button
           variant="ghost"
           size="icon"
+            aria-label="Go back"
           onClick={handleCancel}
           className="h-9 w-9 text-slate-500 hover:text-slate-700"
         >

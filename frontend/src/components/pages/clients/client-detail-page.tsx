@@ -135,7 +135,22 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
             <AlertTriangle className="h-4 w-4" /> {error}
           </div>
         ) : matters.length === 0 ? (
-          <p className="text-sm text-slate-500">No matters linked to this client yet.</p>
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-slate-500">No matters linked to this client yet.</p>
+            <Button
+              size="sm"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('lawmate.newMatterClientId', clientId);
+                } catch {
+                  // ignore: the client can still be picked on the form
+                }
+                navigate('/matters/new');
+              }}
+            >
+              Open a matter for this client
+            </Button>
+          </div>
         ) : (
           <div className="space-y-2">
             {matters.map((m) => {
@@ -276,7 +291,7 @@ export function ClientDetailPage() {
       {/* Page header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-4">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/clients')} className="mt-0.5 h-9 w-9 shrink-0 text-slate-500 hover:text-slate-700">
+          <Button variant="ghost" size="icon" aria-label="Back to clients" onClick={() => navigate('/clients')} className="mt-0.5 h-9 w-9 shrink-0 text-slate-500 hover:text-slate-700">
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div className="min-w-0">

@@ -1399,6 +1399,10 @@ export function MatterDetailPage() {
               {/* ── Toolbar ── */}
               <div className="flex flex-wrap gap-2">
                 {/* On mobile: collapse secondary actions into a dropdown */}
+                {/* Linking an existing Drive folder needs full Drive access, which
+                    Lawmate no longer asks for (drive.file only): new matters get a
+                    folder Lawmate creates. Already-linked matters keep Manage Folder. */}
+                {matter.drive_folder_id && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1413,6 +1417,7 @@ export function MatterDetailPage() {
                   <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
                   {matter.drive_folder_id ? 'Manage Folder' : 'Link Drive Folder'}
                 </Button>
+                )}
                 {!matter.drive_folder_id && (
                   <Button
                     variant="outline"

@@ -619,7 +619,7 @@ async def test_matter_limit_enforced_on_free_plan(client: AsyncClient, db_sessio
 
 
 @pytest.mark.asyncio
-async def test_drive_integration_blocked_after_downgrade(client: AsyncClient, db_session):
+async def test_drive_integration_blocked_after_downgrade(client: AsyncClient, db_session, monkeypatch):
     """
     Drive/Gmail endpoints must re-check billing on every call, not just at the
     initial Google connect step — an org that connected while on a paid/trial
@@ -629,9 +629,13 @@ async def test_drive_integration_blocked_after_downgrade(client: AsyncClient, db
 
     from sqlalchemy import select
 
+    from app.core.config import settings
     from app.core.deps import get_google_credentials
     from app.main import app
     from app.models.organisation import Organisation
+
+    # The inbox endpoint is behind GMAIL_ENABLED; switch it on to test the billing gate.
+    monkeypatch.setattr(settings, "gmail_enabled", True)
 
     reg = await client.post(
         "/auth/register", json={**REGISTER, "email": "drivegate@billingtest.ng", "org_name": "Drive Gate Org"}

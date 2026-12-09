@@ -19,18 +19,33 @@ from app.core.config import settings
 from app.core.security import decrypt, encrypt
 from app.models.organisation import Organisation
 
-# Scopes required across all Google connectors
+# Scopes Lawmate asks for when a firm connects Google Workspace.
+#
+# Kept to non-restricted scopes so the app needs only Google's standard
+# verification, not the yearly third-party security assessment that full
+# `drive`, `drive.activity.readonly` and the Gmail scopes require:
+#   - drive.file: files and folders Lawmate creates or the user opens with
+#     it. Covers matter folders, uploads, firm templates and the Docs API
+#     (documents.batchUpdate accepts drive.file).
+#   - calendar.events: push court dates and deadlines to Google Calendar.
+# Gmail linking is off unless GMAIL_ENABLED is set (see requested_scopes);
+# report emails go out through Lawmate's own email service instead.
 GOOGLE_SCOPES = [
     "openid",
     "https://www.googleapis.com/auth/userinfo.email",
     "https://www.googleapis.com/auth/userinfo.profile",
-    "https://www.googleapis.com/auth/drive",
-    "https://www.googleapis.com/auth/drive.activity.readonly",
-    "https://www.googleapis.com/auth/documents",
-    "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.send",
+    "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/calendar.events",
 ]
+GMAIL_SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+]
+
+
+def requested_scopes() -> list[str]:
+    """The scopes to ask for: GOOGLE_SCOPES, plus Gmail only when GMAIL_ENABLED is set."""
+    return GOOGLE_SCOPES + (GMAIL_SCOPES if settings.gmail_enabled else [])
 
 
 def _build_flow() -> Flow:
@@ -45,7 +60,7 @@ def _build_flow() -> Flow:
     }
     flow = Flow.from_client_config(
         client_config,
-        scopes=GOOGLE_SCOPES,
+        scopes=requested_scopes(),
         redirect_uri=settings.google_redirect_uri,
     )
     return flow
@@ -79,7 +94,7 @@ class GoogleAuthService:
             "client_id": settings.google_client_id,
             "redirect_uri": settings.google_redirect_uri,
             "response_type": "code",
-            "scope": " ".join(GOOGLE_SCOPES),
+            "scope": " ".join(requested_scopes()),
             "access_type": "offline",
             "include_granted_scopes": "true",
             "prompt": "consent",  # always ask for refresh token

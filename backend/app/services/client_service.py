@@ -2,13 +2,14 @@
 import uuid
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.client import Client
 from app.models.invoice import Invoice
-from app.models.matter import Matter
+from app.models.matter import Matter, MatterStatus
+from app.models.task import Task, TaskStatus
 from app.schemas.client import ClientCreate, ClientUpdate
 from app.services.audit_log_service import AuditLogService
 
@@ -94,6 +95,44 @@ class ClientService:
         await self.db.refresh(client)
         return client
 
+    async def _archive_client_work(self, client: Client, actor_id: uuid.UUID | None) -> None:
+        """Archiving a client archives all of its matters and those matters'
+        tasks, so nothing for an archived client stays on active lists.
+        There is no client reactivation yet; if one is added, note that a
+        matter archived before its client can't be told apart from one
+        archived by this cascade."""
+        matter_ids = select(Matter.id).where(
+            Matter.client_id == client.id, Matter.organisation_id == client.organisation_id
+        )
+        tasks = await self.db.execute(
+            update(Task)
+            .where(Task.matter_id.in_(matter_ids), Task.status != TaskStatus.archived)
+            .values(status=TaskStatus.archived)
+            .execution_options(synchronize_session=False)
+        )
+        matters = await self.db.execute(
+            update(Matter)
+            .where(
+                Matter.client_id == client.id,
+                Matter.organisation_id == client.organisation_id,
+                Matter.status != MatterStatus.archived,
+            )
+            .values(status=MatterStatus.archived)
+            .execution_options(synchronize_session=False)
+        )
+        if matters.rowcount or tasks.rowcount:
+            await self.audit.log(
+                org_id=client.organisation_id,
+                actor_id=actor_id,
+                action="client.archived",
+                entity_type="client",
+                entity_id=client.id,
+                summary=(
+                    f"Archived client '{client.name}' with {matters.rowcount} matter(s) "
+                    f"and {tasks.rowcount} task(s)"
+                ),
+            )
+
     async def update_client(self, client_id: uuid.UUID, org_id: uuid.UUID, data: ClientUpdate) -> Client:
         client = await self.get_client(client_id, org_id)
         update_data = data.model_dump(exclude_unset=True)
@@ -153,6 +192,7 @@ class ClientService:
             return snapshot
 
         client.is_active = False
+        await self._archive_client_work(client, actor_id)
         await self.db.commit()
         await self.db.refresh(client)
         return client

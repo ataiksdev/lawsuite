@@ -166,7 +166,7 @@ export function ClientListPage() {
         setClients((current) =>
           current.map((entry) => (entry.id === clientId ? refreshed : entry))
         );
-        toast.success(`"${client.name}" has been archived.`);
+        toast.success(`"${client.name}" and its matters and tasks have been archived.`);
       } catch (checkErr) {
         if (checkErr instanceof ApiClientError && checkErr.status === 404) {
           setClients((current) => current.filter((entry) => entry.id !== clientId));

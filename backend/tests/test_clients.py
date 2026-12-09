@@ -133,3 +133,34 @@ async def test_client_isolation(client: AsyncClient):
 
     resp = await client.get(f"/clients/{client_id}", headers={"Authorization": f"Bearer {token_b}"})
     assert resp.status_code == 404
+
+
+async def _client_with_matter_and_task(client: AsyncClient, headers: dict) -> tuple[str, str, str]:
+    cl = await client.post("/clients/", json=CLIENT_PAYLOAD, headers=headers)
+    client_id = cl.json()["id"]
+    m = await client.post(
+        "/matters/",
+        json={"title": "Supply dispute", "matter_type": "litigation", "client_id": client_id},
+        headers=headers,
+    )
+    matter_id = m.json()["id"]
+    t = await client.post(f"/matters/{matter_id}/tasks", json={"title": "File claim"}, headers=headers)
+    assert t.status_code == 201, t.text
+    return client_id, matter_id, t.json()["id"]
+
+
+async def _assert_work_archived(client: AsyncClient, headers: dict, matter_id: str) -> None:
+    matter = await client.get(f"/matters/{matter_id}", headers=headers)
+    assert matter.json()["status"] == "archived"
+    tasks = await client.get(f"/matters/{matter_id}/tasks", params={"status": "archived"}, headers=headers)
+    assert tasks.json()["total"] == 1
+
+
+@pytest.mark.asyncio
+async def test_archiving_client_archives_its_matters_and_tasks(client: AsyncClient):
+    headers = {"Authorization": f"Bearer {await get_token(client)}"}
+    client_id, matter_id, _ = await _client_with_matter_and_task(client, headers)
+
+    resp = await client.delete(f"/clients/{client_id}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    await _assert_work_archived(client, headers, matter_id)

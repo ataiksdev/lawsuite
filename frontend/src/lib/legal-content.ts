@@ -6,14 +6,14 @@
 // text changes, and tell existing customers about material changes.
 
 export const LEGAL_VERSION = '1.0 (draft)';
-export const LEGAL_EFFECTIVE_DATE = '[Effective date]';
+export const LEGAL_EFFECTIVE_DATE = '1 January 2027';
 
 export const LEGAL_ENTITY = {
   name: 'AESIR TECHNOLOGIES',
-  rcNumber: '[RC number]',
-  address: '[Registered office address], Nigeria',
-  privacyEmail: '[privacy@lawmate.com.ng]',
-  supportEmail: '[support@lawmate.com.ng]',
+  rcNumber: '[RC number to be added]',
+  address: 'Wuse, Abuja, Nigeria',
+  privacyEmail: 'privacy@lawmate.com.ng',
+  supportEmail: 'support@lawmate.com.ng',
   dpoName: '[Data Protection Officer name]',
 };
 

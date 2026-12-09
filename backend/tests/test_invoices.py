@@ -622,3 +622,38 @@ def test_period_start_boundaries(today, expected_month_start, expected_quarter_s
         assert InvoiceService._period_start("year") == datetime(
             expected_year_start.year, expected_year_start.month, expected_year_start.day, tzinfo=timezone.utc
         )
+
+
+@pytest.mark.asyncio
+async def test_line_item_matter_must_belong_to_invoice_client(client: AsyncClient):
+    token, client_id, matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    other = await client.post("/clients/", json={"name": "Other Client"}, headers=headers)
+    other_matter = await client.post(
+        "/matters/",
+        json={"title": "Other matter", "matter_type": "advisory", "client_id": other.json()["id"]},
+        headers=headers,
+    )
+    line = {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 100_000}
+
+    resp = await client.post(
+        "/invoices",
+        json={"client_id": client_id, "line_items": [{**line, "matter_id": other_matter.json()["id"]}]},
+        headers=headers,
+    )
+    assert resp.status_code == 422
+
+    draft = await client.post(
+        "/invoices", json={"client_id": client_id, "line_items": [{**line, "matter_id": matter_a_id}]}, headers=headers
+    )
+    assert draft.status_code == 201, draft.text
+    invoice_id = draft.json()["id"]
+    resp = await client.post(
+        f"/invoices/{invoice_id}/line-items", json={**line, "matter_id": other_matter.json()["id"]}, headers=headers
+    )
+    assert resp.status_code == 422
+    item_id = draft.json()["line_items"][0]["id"]
+    resp = await client.patch(
+        f"/invoices/{invoice_id}/line-items/{item_id}", json={"matter_id": other_matter.json()["id"]}, headers=headers
+    )
+    assert resp.status_code == 422

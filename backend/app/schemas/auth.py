@@ -146,6 +146,13 @@ class UpdateOrgRequest(BaseModel):
     address: str | None = None
     phone: str | None = Field(None, max_length=50)
     website: str | None = Field(None, max_length=255)
+    bank_name: str | None = Field(None, max_length=100)
+    bank_account_name: str | None = Field(None, max_length=255)
+    # Empty string clears the field; otherwise digits only (NUBAN is 10).
+    bank_account_number: str | None = Field(None, pattern=r"^(\d{6,20})?$")
+    invoice_terms: str | None = Field(None, max_length=2000)
+    # Empty string clears the field (back to the Lawmate default colour).
+    brand_color: str | None = Field(None, pattern=r"^(#[0-9a-fA-F]{6})?$")
 
 
 # ─── Responses ───────────────────────────────────────────────────────────────
@@ -188,6 +195,11 @@ class OrgResponse(BaseModel):
     address: str | None = None
     phone: str | None = None
     website: str | None = None
+    bank_name: str | None = None
+    bank_account_name: str | None = None
+    bank_account_number: str | None = None
+    invoice_terms: str | None = None
+    brand_color: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

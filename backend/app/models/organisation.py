@@ -55,6 +55,15 @@ class Organisation(Base):
     # Invoicing — shown on the invoice header
     tin: Mapped[str | None] = mapped_column(String(50))
     vat_reg_no: Mapped[str | None] = mapped_column(String(50))
+    # Bank transfer details printed in the invoice's "How to pay" block.
+    # Clients pay by transfer; Lawmate does not collect invoice payments.
+    bank_name: Mapped[str | None] = mapped_column(String(100))
+    bank_account_name: Mapped[str | None] = mapped_column(String(255))
+    bank_account_number: Mapped[str | None] = mapped_column(String(20))
+    # Default terms printed at the foot of every invoice (free text).
+    invoice_terms: Mapped[str | None] = mapped_column(Text)
+    # Accent colour for the invoice letterhead, "#rrggbb". Null = Lawmate default.
+    brand_color: Mapped[str | None] = mapped_column(String(7))
 
     # Branding — shown on the invoice/report letterhead, invite emails, and
     # in-app (sidebar, org switcher). logo_url points at a Supabase Storage

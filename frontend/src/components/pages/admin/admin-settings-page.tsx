@@ -36,7 +36,15 @@ interface OrgDetails {
   address?: string | null;
   phone?: string | null;
   website?: string | null;
+  bank_name?: string | null;
+  bank_account_name?: string | null;
+  bank_account_number?: string | null;
+  invoice_terms?: string | null;
+  brand_color?: string | null;
 }
+
+const DEFAULT_BRAND_COLOR = '#1f3a5f';
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -87,6 +95,11 @@ function AdminSettingsContent() {
   const [orgAddress, setOrgAddress] = useState('');
   const [orgPhone, setOrgPhone] = useState('');
   const [orgWebsite, setOrgWebsite] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountName, setBankAccountName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [invoiceTerms, setInvoiceTerms] = useState('');
+  const [brandColor, setBrandColor] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
@@ -105,6 +118,11 @@ function AdminSettingsContent() {
         setOrgAddress(data.address || '');
         setOrgPhone(data.phone || '');
         setOrgWebsite(data.website || '');
+        setBankName(data.bank_name || '');
+        setBankAccountName(data.bank_account_name || '');
+        setBankAccountNumber(data.bank_account_number || '');
+        setInvoiceTerms(data.invoice_terms || '');
+        setBrandColor(data.brand_color || '');
       } catch {
         // Use store data as fallback
         if (organisation) {
@@ -123,7 +141,12 @@ function AdminSettingsContent() {
     orgVatRegNo.trim() !== (orgDetails?.vat_reg_no ?? '') ||
     orgAddress.trim() !== (orgDetails?.address ?? '') ||
     orgPhone.trim() !== (orgDetails?.phone ?? '') ||
-    orgWebsite.trim() !== (orgDetails?.website ?? '');
+    orgWebsite.trim() !== (orgDetails?.website ?? '') ||
+    bankName.trim() !== (orgDetails?.bank_name ?? '') ||
+    bankAccountName.trim() !== (orgDetails?.bank_account_name ?? '') ||
+    bankAccountNumber.trim() !== (orgDetails?.bank_account_number ?? '') ||
+    invoiceTerms.trim() !== (orgDetails?.invoice_terms ?? '') ||
+    brandColor.trim().toLowerCase() !== (orgDetails?.brand_color ?? '');
 
   const applyUpdatedOrg = (updated: OrgDetails) => {
     setOrgDetails(updated);
@@ -133,6 +156,11 @@ function AdminSettingsContent() {
     setOrgAddress(updated.address || '');
     setOrgPhone(updated.phone || '');
     setOrgWebsite(updated.website || '');
+    setBankName(updated.bank_name || '');
+    setBankAccountName(updated.bank_account_name || '');
+    setBankAccountNumber(updated.bank_account_number || '');
+    setInvoiceTerms(updated.invoice_terms || '');
+    setBrandColor(updated.brand_color || '');
     // Update the auth store so the sidebar name/logo refresh immediately
     if (organisation) {
       setOrganisation({
@@ -157,6 +185,15 @@ function AdminSettingsContent() {
       toast.info('No changes to save.');
       return;
     }
+    const account = bankAccountNumber.replace(/\s/g, '');
+    if (account && !/^\d{6,20}$/.test(account)) {
+      toast.error('Account number must contain digits only (NUBAN is 10 digits).');
+      return;
+    }
+    if (brandColor.trim() && !HEX_COLOR.test(brandColor.trim())) {
+      toast.error('Brand colour must be a hex colour such as #1f3a5f.');
+      return;
+    }
     setIsSaving(true);
     setError('');
     try {
@@ -167,6 +204,12 @@ function AdminSettingsContent() {
         address: orgAddress.trim() || undefined,
         phone: orgPhone.trim() || undefined,
         website: orgWebsite.trim() || undefined,
+        // Empty strings clear these fields on the server.
+        bank_name: bankName.trim(),
+        bank_account_name: bankAccountName.trim(),
+        bank_account_number: account,
+        invoice_terms: invoiceTerms.trim(),
+        brand_color: brandColor.trim().toLowerCase(),
       });
       applyUpdatedOrg(updated);
       toast.success('Organisation details updated.');
@@ -390,6 +433,100 @@ function AdminSettingsContent() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">Printed on the header of every invoice PDF.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Payment Details
+                </Label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="org-bank-name">Bank</Label>
+                    <Input
+                      id="org-bank-name"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="e.g. Zenith Bank"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="org-bank-account-number">Account Number</Label>
+                    <Input
+                      id="org-bank-account-number"
+                      inputMode="numeric"
+                      value={bankAccountNumber}
+                      onChange={(e) => {
+                        setBankAccountNumber(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder="10-digit NUBAN"
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="org-bank-account-name">Account Name</Label>
+                    <Input
+                      id="org-bank-account-name"
+                      value={bankAccountName}
+                      onChange={(e) => setBankAccountName(e.target.value)}
+                      placeholder={orgName || 'Defaults to your firm name'}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Shown in the &ldquo;How to pay&rdquo; box on every invoice, with the invoice number as the transfer
+                  reference.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="org-invoice-terms" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Invoice Terms
+                </Label>
+                <Textarea
+                  id="org-invoice-terms"
+                  value={invoiceTerms}
+                  onChange={(e) => setInvoiceTerms(e.target.value)}
+                  placeholder="e.g. Payment is due within 14 days of the invoice date. Please quote the invoice number as your transfer reference."
+                  rows={3}
+                  maxLength={2000}
+                />
+                <p className="text-xs text-slate-400">Printed under Notes &amp; Terms on every invoice.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="org-brand-color" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Brand Colour
+                </Label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    aria-label="Pick brand colour"
+                    value={HEX_COLOR.test(brandColor.trim()) ? brandColor.trim() : DEFAULT_BRAND_COLOR}
+                    onChange={(e) => {
+                      setBrandColor(e.target.value);
+                      if (error) setError('');
+                    }}
+                    className="h-9 w-12 cursor-pointer rounded border border-slate-200 bg-transparent p-0.5 dark:border-slate-700"
+                  />
+                  <Input
+                    id="org-brand-color"
+                    value={brandColor}
+                    onChange={(e) => {
+                      setBrandColor(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder={DEFAULT_BRAND_COLOR}
+                    className="max-w-[9rem] font-mono"
+                  />
+                  {brandColor && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setBrandColor('')}>
+                      Use default
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Accent colour for the invoice header, table and balance box. Leave empty for the default navy.
+                </p>
               </div>
 
               <div className="flex justify-end">

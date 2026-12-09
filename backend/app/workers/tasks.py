@@ -417,6 +417,8 @@ async def _send_trial_ending_emails(now=None) -> int:
                     select(Organisation).where(
                         Organisation.is_active == True,  # noqa: E712
                         Organisation.trial_used == False,  # noqa: E712
+                        # Firms that already paid during the trial need no reminder
+                        Organisation.plan == "free",
                         Organisation.trial_ends_at.is_not(None),
                         Organisation.trial_ends_at > now,
                     )

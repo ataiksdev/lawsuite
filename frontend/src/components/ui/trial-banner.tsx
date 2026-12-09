@@ -15,10 +15,12 @@ import { getIntendedPlan } from '@/lib/intended-plan';
 import { planName } from '@/lib/plans';
 
 export function TrialBanner() {
-  const { isOnTrial, trialDaysRemaining, isLoading } = useSubscription();
+  const { subscription, isOnTrial, trialDaysRemaining, isLoading } = useSubscription();
   const [dismissed, setDismissed] = useState(false);
 
-  if (isLoading || !isOnTrial || trialDaysRemaining === null || dismissed) return null;
+  // Already paid during the trial: the plan starts when the trial ends, nothing to nag about.
+  const paidPlanBooked = !!subscription && subscription.plan !== 'free' && subscription.plan !== 'trial';
+  if (isLoading || !isOnTrial || trialDaysRemaining === null || dismissed || paidPlanBooked) return null;
 
   const daysLeft = trialDaysRemaining;
   const intended = getIntendedPlan();

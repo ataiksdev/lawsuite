@@ -322,6 +322,12 @@ export function BillingPage() {
     return PLANS.find((plan) => plan.id === subscription.plan) ?? PLANS[0];
   }, [subscription]);
 
+  // Paid during the trial: the plan is booked and starts when the trial ends.
+  const bookedPlan =
+    subscription?.trial_active && subscription.plan !== 'free' && subscription.plan !== 'trial'
+      ? subscription.plan
+      : null;
+
   if (user?.role !== UserRole.ADMIN) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -352,13 +358,20 @@ export function BillingPage() {
               const result = await verifyCheckout(transaction.reference || checkoutData.reference);
               setSubscription(result.subscription);
               invalidateSubscriptionCache();
+              const startsLater = !!result.subscription?.trial_active;
               setCheckoutMessage({
                 tone: 'success',
-                title: `${planName(result.plan)} plan activated`,
-                detail: 'Your payment was confirmed and your subscription is now active.',
+                title: startsLater ? `${planName(result.plan)} plan booked` : `${planName(result.plan)} plan activated`,
+                detail: startsLater
+                  ? `Your payment was confirmed. The plan starts when your free trial ends on ${formatDate(result.subscription?.trial_ends_at)}, so you lose no trial days.`
+                  : 'Your payment was confirmed and your subscription is now active.',
               });
               clearIntendedPlan();
-              toast.success(`Payment confirmed. Your ${planName(result.plan)} plan is active.`);
+              toast.success(
+                startsLater
+                  ? `Payment confirmed. ${planName(result.plan)} starts when your trial ends.`
+                  : `Payment confirmed. Your ${planName(result.plan)} plan is active.`
+              );
               await loadBilling();
             } catch (err) {
               console.error('Verification error:', err);
@@ -465,7 +478,7 @@ export function BillingPage() {
                   {subscription.trial_active ? (
                     <Badge className={cn('border px-3 py-1 text-sm font-semibold', BADGE_CLASS.trial)}>
                       <Clock className="mr-1 h-3.5 w-3.5" />
-                      Free trial, all features
+                      {bookedPlan ? `Free trial, then ${planName(bookedPlan)}` : 'Free trial, all features'}
                     </Badge>
                   ) : (
                     <Badge className={cn('border px-3 py-1 text-sm font-semibold', BADGE_CLASS[currentPlanConfig.id])}>
@@ -486,7 +499,7 @@ export function BillingPage() {
                 <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900">
                   <p className="mb-1 text-xs text-slate-500">Price</p>
                   <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                    {subscription.trial_active
+                    {subscription.trial_active && !bookedPlan
                       ? 'Nothing to pay during the trial'
                       : subscription.amount_kobo === 0
                       ? 'Free'
@@ -511,7 +524,18 @@ export function BillingPage() {
                 </div>
               </div>
 
-              {subscription.trial_active && subscription.trial_ends_at && (
+              {bookedPlan && subscription.trial_ends_at && (
+                <div className="mb-4 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/20">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <p className="text-sm text-emerald-800 dark:text-emerald-300">
+                    Thank you. Your {planName(bookedPlan)} plan starts when your free trial ends on{' '}
+                    {formatDate(subscription.trial_ends_at)}, and your payment covers you until{' '}
+                    {formatDate(subscription.current_period_end)}. You keep every trial feature until then.
+                  </p>
+                </div>
+              )}
+
+              {subscription.trial_active && !bookedPlan && subscription.trial_ends_at && (
                 <div className="mb-4 flex items-center gap-3 rounded-lg border border-purple-200 bg-purple-50 px-4 py-3 dark:border-purple-800 dark:bg-purple-950/20">
                   <Clock className="h-4 w-4 shrink-0 text-purple-600" />
                   <div className="text-sm">
@@ -592,7 +616,7 @@ export function BillingPage() {
                 <PlanCard
                   key={plan.id}
                   plan={plan}
-                  currentPlan={subscription.effective_plan ?? subscription.plan}
+                  currentPlan={bookedPlan ?? subscription.effective_plan ?? subscription.plan}
                   currentInterval={subscription.billing_interval}
                   interval={interval}
                   isBusy={checkoutPlan === plan.id}

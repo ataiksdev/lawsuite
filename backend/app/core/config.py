@@ -56,6 +56,10 @@ class Settings(BaseSettings):
 
     # Google OAuth
     google_client_id: str = ""
+    # Gmail thread linking needs restricted Google scopes (gmail.readonly,
+    # gmail.send) and a yearly third-party security assessment. Off until
+    # that is done; when off, Lawmate does not ask for Gmail access at all.
+    gmail_enabled: bool = False
     google_client_secret: str = ""
     google_redirect_uri: str = ""  # http://localhost:8000/integrations/google/callback"
     google_signin_redirect_uri: str = ""

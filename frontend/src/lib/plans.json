@@ -36,7 +36,7 @@
     {
       "id": "pro",
       "name": "Professional",
-      "tagline": "For small practices that need documents, reports and real invoicing.",
+      "tagline": "For small practices with a few lawyers sharing the work.",
       "monthly_kobo": 1500000,
       "annual_kobo": 15000000,
       "max_seats": 3,

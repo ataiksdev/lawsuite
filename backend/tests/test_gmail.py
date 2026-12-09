@@ -30,6 +30,46 @@ async def setup(client: AsyncClient) -> tuple[str, str]:
     return token, m.json()["id"]
 
 
+@pytest.fixture(autouse=True)
+def gmail_on(monkeypatch):
+    """Gmail linking is off by default (restricted Google scopes); these tests cover it switched on."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "gmail_enabled", True)
+
+
+@pytest.mark.asyncio
+async def test_gmail_linking_off_by_default(client: AsyncClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "gmail_enabled", False)
+    token, matter_id = await setup(client)
+    mock_google_creds()
+    try:
+        resp = await client.post(
+            f"/matters/{matter_id}/emails",
+            json={"gmail_thread_id": "thread_off"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    finally:
+        from app.core.deps import get_google_credentials
+        from app.main import app
+
+        app.dependency_overrides.pop(get_google_credentials, None)
+    assert resp.status_code == 501
+
+
+def test_gmail_scopes_not_requested_by_default(monkeypatch):
+    from app.core.config import settings
+    from app.services.google_auth_service import requested_scopes
+
+    monkeypatch.setattr(settings, "gmail_enabled", False)
+    scopes = requested_scopes()
+    assert not any("gmail" in s for s in scopes)
+    assert "https://www.googleapis.com/auth/drive" not in scopes
+    assert "https://www.googleapis.com/auth/drive.file" in scopes
+
+
 def mock_google_creds():
     """Patch GoogleCreds dependency with a fake credentials object."""
     from app.core.deps import get_google_credentials

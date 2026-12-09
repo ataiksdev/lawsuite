@@ -463,3 +463,19 @@ async def send_trial_ending_email(
         await _send(to=to, subject=f"Your Lawmate trial ends in {days_text}", html=html)
     except Exception as e:
         print(f"[EMAIL ERROR] Failed to send trial ending email to {to}: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Report ready (sent from Lawmate's own address, not the firm's Gmail)
+# ---------------------------------------------------------------------------
+
+
+async def send_report_ready_email(*, to: str, title: str, doc_url: str) -> None:
+    if not _is_configured():
+        print(f"[EMAIL] No email backend configured — skipping report email to {to}")
+        return
+    html = _render("report_ready.html", title=title, doc_url=doc_url)
+    try:
+        await _send(to=to, subject=f"Lawmate: {title}", html=html)
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send report email to {to}: {e}")

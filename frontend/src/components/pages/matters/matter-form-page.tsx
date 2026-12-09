@@ -100,7 +100,20 @@ export function MatterFormPage() {
   const isEditMode = route.includes('/edit');
   const matterId = params.id;
 
-  const [formData, setFormData] = useState<MatterFormData>(() => mapMatterToFormData());
+  const [formData, setFormData] = useState<MatterFormData>(() => {
+    const initial = mapMatterToFormData();
+    // "Open a matter for this client" on a client page hands the client over here.
+    try {
+      const clientId = sessionStorage.getItem('lawmate.newMatterClientId');
+      if (clientId) {
+        sessionStorage.removeItem('lawmate.newMatterClientId');
+        return { ...initial, clientId };
+      }
+    } catch {
+      // ignore
+    }
+    return initial;
+  });
   const [clients, setClients] = useState<BackendClient[]>([]);
   const [members, setMembers] = useState<MemberSummary[]>([]);
   const [existingMatter, setExistingMatter] = useState<BackendMatter | null>(null);
@@ -233,6 +246,7 @@ export function MatterFormPage() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Go back"
             onClick={handleCancel}
             className="h-9 w-9 text-slate-500 hover:text-slate-700"
           >
@@ -262,6 +276,7 @@ export function MatterFormPage() {
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Go back"
             onClick={handleCancel}
             className="h-9 w-9 text-slate-500 hover:text-slate-700"
           >
@@ -290,6 +305,7 @@ export function MatterFormPage() {
         <Button
           variant="ghost"
           size="icon"
+            aria-label="Go back"
           onClick={handleCancel}
           className="h-9 w-9 text-slate-500 hover:text-slate-700"
         >

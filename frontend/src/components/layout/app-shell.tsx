@@ -542,7 +542,7 @@ function SidebarContent({
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon" aria-label="Log out"
                   className="h-9 w-9 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg"
                   onClick={logout}
                 >
@@ -584,7 +584,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
       {/* Hamburger — visible at all sizes for collapsed sidebar */}
       <Button
         variant="ghost"
-        size="icon"
+        size="icon" aria-label="Open menu"
         className="h-8 w-8 text-slate-500 hover:text-emerald-600 shrink-0"
         onClick={onMenuClick}
       >
@@ -656,7 +656,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon"
+            size="icon" aria-label="Notifications"
             className="relative h-8 w-8 text-slate-500 hover:text-emerald-600"
           >
             <Bell className="h-4 w-4" />

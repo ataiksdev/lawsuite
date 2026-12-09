@@ -433,18 +433,34 @@ class BillingService:
             )
 
         amount_kobo = price_kobo(plan, interval)
+        metadata = {
+            "org_id": str(org_id),
+            "plan": plan,
+            "interval": interval,
+            "cancel_action": f"{settings.frontend_url}/#/admin/billing?paystack=cancelled",
+        }
+        init_kwargs: dict[str, Any] = {"plan": plan_code}
+
+        # Paying during the free trial: the first payment covers the period that
+        # starts when the trial ends, so no trial days are lost. Paystack starts
+        # a plan subscription on the day of payment, so instead we take a one-off
+        # card payment now and, once it succeeds, create the subscription with
+        # its first debit one period after the trial ends (see _start_after_trial).
+        org = await self._get_org(org_id)
+        trial_ends = _aware(org.trial_ends_at)
+        if trial_ends and trial_ends > datetime.now(timezone.utc) and not org.trial_used:
+            from pypaystack2.enums import Channel
+
+            metadata["starts_at"] = trial_ends.isoformat()
+            init_kwargs = {"channels": [Channel.CARD]}  # a reusable card authorisation for renewals
+
         client = AsyncPaystackClient(secret_key=settings.paystack_secret_key)
         response = await client.transactions.initialize(
             amount=amount_kobo,
             email=user_email,
-            plan=plan_code,
             callback_url=callback_url,
-            metadata={
-                "org_id": str(org_id),
-                "plan": plan,
-                "interval": interval,
-                "cancel_action": f"{settings.frontend_url}/#/admin/billing?paystack=cancelled",
-            },
+            metadata=metadata,
+            **init_kwargs,
         )
 
         if not response.status:
@@ -459,7 +475,65 @@ class BillingService:
             "access_code": response.data.access_code,
             "amount_kobo": amount_kobo,
             "interval": interval,
+            "starts_at": metadata.get("starts_at"),
         }
+
+    async def _start_after_trial(
+        self,
+        org: Organisation,
+        plan: str,
+        interval: str,
+        starts_at: datetime,
+        authorization_code: str | None,
+        customer: str | None,
+        create_subscription: bool,
+    ) -> None:
+        """
+        Book a paid plan that begins when the trial ends.
+
+        The trial stays active (trial_used is left alone), so the firm keeps
+        every trial feature until then. The payment just taken covers
+        [starts_at, starts_at + interval); Paystack's subscription is created
+        with its first debit at the end of that period. Only the caller that
+        recorded the payment first creates the subscription, so the verify
+        call and the charge.success webhook can't both create one.
+        """
+        org.plan = plan
+        org.billing_interval = interval
+        org.plan_expires_at = None
+        org.plan_expiry_reason = None
+        org.current_period_end = period_end_after(starts_at, interval)
+        if not create_subscription:
+            return
+
+        from pypaystack2 import AsyncPaystackClient
+
+        plan_code = plan_code_for(plan, interval)
+        if not (plan_code and customer):
+            logger.error("trial checkout for org %s: cannot create subscription (plan_code/customer missing)", org.id)
+            return
+        try:
+            client = AsyncPaystackClient(secret_key=settings.paystack_secret_key)
+            response = await client.subscriptions.create(
+                customer=customer,
+                plan=plan_code,
+                authorization=authorization_code,
+                start_date=org.current_period_end.isoformat(),
+            )
+            if not response.status:
+                logger.error("trial checkout for org %s: subscription create failed: %s", org.id, response.message)
+                return
+            raw = getattr(response, "raw", None)
+            data = raw.get("data") if isinstance(raw, dict) and raw.get("data") else response.data
+            code = _read_value(data, "subscription_code")
+            token = _read_value(data, "email_token")
+            if code:
+                org.paystack_subscription_code = code
+            if token:
+                org.paystack_subscription_email_token = token
+            logger.info("trial checkout for org %s: subscription %s starts %s", org.id, code, org.current_period_end)
+        except Exception:
+            logger.exception("trial checkout for org %s: subscription create raised", org.id)
 
     def _activate_plan(
         self,
@@ -587,13 +661,25 @@ class BillingService:
         paid_at = _parse_paid_at(_read_value(data, "paid_at")) or datetime.now(timezone.utc)
         # Record the payment here too, so billing history doesn't depend on the
         # webhook arriving first. The unique reference keeps it to one row.
-        await self._record_payment(
+        recorded = await self._record_payment(
             org.id, reference, plan, interval, _read_value(data, "amount") or price_kobo(plan, interval), paid_at
         )
         org = await self._get_org(org_id)
-        self._activate_plan(org, plan, interval, paid_at)
         if customer_code and not org.paystack_customer_code:
             org.paystack_customer_code = customer_code
+        starts_at = _parse_paid_at(metadata.get("starts_at"))
+        if starts_at:
+            await self._start_after_trial(
+                org,
+                plan,
+                interval,
+                starts_at,
+                authorization_code=_read_value(data, "authorization", "authorization_code"),
+                customer=customer_code or org.paystack_customer_code,
+                create_subscription=recorded,
+            )
+        else:
+            self._activate_plan(org, plan, interval, paid_at)
         await self.db.commit()
         await self.db.refresh(org)
 
@@ -704,7 +790,24 @@ class BillingService:
         logger.info("charge.success %s recorded: org=%s plan=%s/%s", reference, org_id, plan, interval)
 
         org = await self._get_org(org_id)
-        self._activate_plan(org, plan, interval, paid_at)
+        starts_at = _parse_paid_at(metadata.get("starts_at")) if not is_renewal else None
+        if starts_at:
+            customer = event_data.get("customer") or {}
+            customer_code = customer.get("customer_code") if isinstance(customer, dict) else None
+            if customer_code and not org.paystack_customer_code:
+                org.paystack_customer_code = customer_code
+            authorization = event_data.get("authorization") or {}
+            await self._start_after_trial(
+                org,
+                plan,
+                interval,
+                starts_at,
+                authorization_code=authorization.get("authorization_code") if isinstance(authorization, dict) else None,
+                customer=customer_code or org.paystack_customer_code,
+                create_subscription=True,
+            )
+        else:
+            self._activate_plan(org, plan, interval, paid_at)
         await self.db.commit()
         await self.notifications.fan_out_to_org_admins(
             org_id=org_id,
@@ -742,7 +845,9 @@ class BillingService:
             plan, interval = matched
             org.plan = plan
             org.billing_interval = interval
-            org.trial_used = True
+            # trial_used is left alone: a firm that paid during its trial keeps
+            # the trial until it ends (the paid charge itself ends a trial
+            # otherwise, in _activate_plan).
             org.plan_expires_at = None
             org.plan_expiry_reason = None
         if subscription_code:

@@ -436,12 +436,13 @@ class ReportService:
 
         title = _report_title(data)
 
-        if req.send_email and req.recipient_email and drive_url and credentials:
-            from app.services.gmail_service import GmailService
+        if req.send_email and req.recipient_email and drive_url:
+            # Sent through Lawmate's email service: Lawmate no longer asks
+            # for Gmail access (a restricted Google scope).
+            from app.services import email_service
 
-            gmail = GmailService(credentials)
-            await gmail.send_report_email(
-                recipient=req.recipient_email,
+            await email_service.send_report_ready_email(
+                to=req.recipient_email,
                 title=title,
                 doc_url=drive_url,
             )

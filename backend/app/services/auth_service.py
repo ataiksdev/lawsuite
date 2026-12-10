@@ -654,6 +654,17 @@ class AuthService:
         await self.db.refresh(org)
         return org
 
+    async def set_organisation_letterhead(self, org_id: uuid.UUID, letterhead_url: str | None) -> Organisation:
+        result = await self.db.execute(select(Organisation).where(Organisation.id == org_id))
+        org = result.scalar_one_or_none()
+        if not org:
+            raise HTTPException(status_code=404, detail="Organisation not found")
+
+        org.letterhead_url = letterhead_url
+        await self.db.commit()
+        await self.db.refresh(org)
+        return org
+
     async def set_organisation_logo(self, org_id: uuid.UUID, logo_url: str) -> Organisation:
         result = await self.db.execute(select(Organisation).where(Organisation.id == org_id))
         org = result.scalar_one_or_none()

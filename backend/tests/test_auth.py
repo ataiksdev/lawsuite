@@ -193,6 +193,96 @@ async def test_logout_clears_refresh_cookie(client: AsyncClient):
     assert refresh_resp.status_code == 401
 
 
+# ─── Native clients (desktop app cloud sync) ─────────────────────────────────
+#
+# The desktop app logs in from Electron's main process, which has no cookie
+# jar, so it needs the refresh token in the JSON body. Browsers always send an
+# Origin header on a POST; requests without one are treated as native clients.
+
+WEB_ORIGIN = {"Origin": "https://lawmate.com.ng"}
+LOGIN_BODY = {"email": REGISTER_PAYLOAD["email"], "password": REGISTER_PAYLOAD["password"]}
+
+
+@pytest.mark.asyncio
+async def test_login_from_browser_keeps_refresh_token_out_of_body(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    response = await client.post("/auth/login", json=LOGIN_BODY, headers=WEB_ORIGIN)
+    assert response.status_code == 200
+    assert "refresh_token" not in response.json()
+    assert "refresh_token=" in response.headers.get("set-cookie", "")
+
+
+@pytest.mark.asyncio
+async def test_login_from_native_client_returns_refresh_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    response = await client.post("/auth/login", json=LOGIN_BODY)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mfa_required"] is False
+    assert body["access_token"]
+    assert body["refresh_token"]
+
+
+@pytest.mark.asyncio
+async def test_native_client_refreshes_with_body_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    refresh_token = (await client.post("/auth/login", json=LOGIN_BODY)).json()["refresh_token"]
+    client.cookies.clear()  # a native client has no cookie jar
+
+    response = await client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["access_token"]
+    assert body["refresh_token"]
+    me = await client.get("/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_browser_cannot_refresh_with_body_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    refresh_token = (await client.post("/auth/login", json=LOGIN_BODY)).json()["refresh_token"]
+    client.cookies.clear()
+
+    response = await client.post("/auth/refresh", json={"refresh_token": refresh_token}, headers=WEB_ORIGIN)
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_cookie_refresh_never_returns_token_in_body(client: AsyncClient):
+    """Holding the cookie (as a page script effectively does) must not be a
+    way to read the refresh token out, even without an Origin header."""
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    response = await client.post("/auth/refresh")
+    assert response.status_code == 200
+    assert "refresh_token" not in response.json()
+
+
+@pytest.mark.asyncio
+async def test_native_body_token_rejected_after_logout_everywhere(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    login = (await client.post("/auth/login", json=LOGIN_BODY)).json()
+    client.cookies.clear()
+    await client.post("/auth/logout-everywhere", headers={"Authorization": f"Bearer {login['access_token']}"})
+    client.cookies.clear()
+
+    response = await client.post("/auth/refresh", json={"refresh_token": login["refresh_token"]})
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_native_refresh_with_garbage_body(client: AsyncClient):
+    response = await client.post("/auth/refresh", content=b"not json", headers={"Content-Type": "application/json"})
+    assert response.status_code == 401
+    response = await client.post("/auth/refresh", json={"refresh_token": "not.a.valid.token"})
+    assert response.status_code == 401
+
+
 # ─── /me ──────────────────────────────────────────────────────────────────────
 
 

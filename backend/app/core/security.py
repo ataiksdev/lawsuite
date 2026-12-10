@@ -3,7 +3,7 @@ from typing import Any
 
 import jwt
 from cryptography.fernet import Fernet
-from fastapi import Response
+from fastapi import Request, Response
 from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 
@@ -88,6 +88,21 @@ def set_refresh_cookie(response: Response, refresh_token: str) -> None:
 
 def clear_refresh_cookie(response: Response) -> None:
     response.delete_cookie("refresh_token", path="/")
+
+
+def is_native_client(request: Request) -> bool:
+    """True for a caller that is not a web page, such as the desktop app's
+    cloud sync (Node/Electron main-process fetch), which has no cookie jar
+    and so needs its refresh token in the JSON body instead.
+
+    Browsers always send an Origin header on a POST, and page scripts can't
+    remove it (it's a forbidden header), so a request without one can't come
+    from JavaScript running in a page. That keeps the point of the httpOnly
+    cookie: script injected into the web app still never sees a refresh
+    token. The web app's /api proxy (vercel.json / next.config.ts) passes the
+    browser's Origin through, so web logins keep the cookie-only behaviour.
+    """
+    return not request.headers.get("origin")
 
 
 # ─── Encryption (for OAuth tokens at rest) ───────────────────────────────────

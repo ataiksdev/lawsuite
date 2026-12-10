@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, PrivateAttr, field_validator
 
 
 def _validate_password_strength(v: str) -> str:
@@ -48,11 +48,21 @@ class TokenResponse(BaseModel):
     Deliberately has no refresh_token field — it must never appear in a
     JSON body. Refresh tokens travel only as an httpOnly cookie, set
     directly on the Response by app.core.security.set_refresh_cookie.
+
+    The one exception is a native (non-browser) client such as the desktop
+    app's cloud sync, which has no cookie jar: the API layer copies
+    `refresh_token` (a private attribute, never serialised on its own) into
+    the body for those only. See app.core.security.is_native_client.
     """
 
     access_token: str
     token_type: str = "bearer"
     expires_in: int
+    _refresh_token: str | None = PrivateAttr(default=None)
+
+    @property
+    def refresh_token(self) -> str | None:
+        return self._refresh_token
 
 
 # ─── Invite ──────────────────────────────────────────────────────────────────

@@ -65,10 +65,13 @@ def _build_tokens(
         token_version=token_version,
     )
     set_refresh_cookie(response, refresh_token)
-    return TokenResponse(
+    tokens = TokenResponse(
         access_token=access_token,
         expires_in=settings.access_token_expire_minutes * 60,
     )
+    # Not serialised: the API layer hands it out only to native clients.
+    tokens._refresh_token = refresh_token
+    return tokens
 
 
 class AuthService:

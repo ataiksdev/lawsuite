@@ -16,7 +16,7 @@ from app.core.rate_limit import (
     raise_if_account_locked,
     record_account_attempt,
 )
-from app.core.security import clear_refresh_cookie
+from app.core.security import clear_refresh_cookie, is_native_client
 from app.core.upload_validation import validate_upload
 from app.schemas.auth import (
     AcceptInviteRequest,
@@ -95,8 +95,11 @@ async def login(request: Request, payload: LoginRequest, response: Response, db:
     If MFA is enabled: returns {mfa_required: true, mfa_token: "..."}.
     Frontend must call POST /auth/mfa/validate with the mfa_token and TOTP code.
 
-    If MFA is not enabled: returns standard TokenResponse fields. The refresh
-    token itself never appears in the body — it's set as an httpOnly cookie.
+    If MFA is not enabled: returns standard TokenResponse fields. For a
+    browser the refresh token never appears in the body — it's set as an
+    httpOnly cookie. A native client (no Origin header, e.g. the desktop
+    app's cloud sync) also gets it as `refresh_token` in the body, since it
+    has no cookie jar; see is_native_client.
     """
 
     raise_if_account_locked("login", payload.email, ACCOUNT_LOGIN_FAILURES)
@@ -114,24 +117,51 @@ async def login(request: Request, payload: LoginRequest, response: Response, db:
             "mfa_token": token_or_mfa,
         }
 
-    return {
+    body = {
         "mfa_required": False,
         "access_token": token_or_mfa.access_token,
         "token_type": "bearer",
         "expires_in": token_or_mfa.expires_in,
     }
+    if is_native_client(request):
+        body["refresh_token"] = token_or_mfa.refresh_token
+    return body
 
 
-@router.post("/refresh", response_model=TokenResponse)
+async def _refresh_token_from_body(request: Request) -> str | None:
+    """`{"refresh_token": "..."}` from a native client's JSON body, if any."""
+    try:
+        data = await request.json()
+    except ValueError:
+        return None
+    token = data.get("refresh_token") if isinstance(data, dict) else None
+    return token if isinstance(token, str) and token else None
+
+
+@router.post("/refresh", response_model=dict)
 async def refresh(request: Request, response: Response, db: DB):
-    """Exchange the refresh-token cookie for a new access token (and rotates
-    the refresh cookie). No request body — the refresh token travels only
-    as the httpOnly `refresh_token` cookie set by /auth/login et al."""
+    """Exchange a refresh token for a new access token (and rotate it).
+
+    Browsers send no body: the token travels only as the httpOnly
+    `refresh_token` cookie set by /auth/login et al. A native client with
+    no cookie jar (the desktop app's cloud sync) sends
+    `{"refresh_token": "..."}` instead, and gets the rotated one back in
+    the body. Only a request without an Origin header may use the body, so
+    a web page never handles a refresh token itself.
+    """
     refresh_token = request.cookies.get("refresh_token")
+    from_body = False
+    if not refresh_token and is_native_client(request):
+        refresh_token = await _refresh_token_from_body(request)
+        from_body = refresh_token is not None
     if not refresh_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh token cookie present")
     service = AuthService(db)
-    return await service.refresh(refresh_token, response)
+    tokens = await service.refresh(refresh_token, response)
+    body = tokens.model_dump()
+    if from_body:
+        body["refresh_token"] = tokens.refresh_token
+    return body
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

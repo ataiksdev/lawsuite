@@ -252,7 +252,13 @@ async def test_forgot_password_is_rate_limited(client: AsyncClient, rate_limited
 
 async def test_refresh_cookie_is_httponly_secure_and_not_in_body(client: AsyncClient):
     firm = await register_firm(client)
-    login = await client.post("/auth/login", json={"email": firm["email"], "password": PASSWORD})
+    # A browser always sends Origin on a POST; only native clients without one
+    # (the desktop app's sync) get the token in the body — see test_auth.py.
+    login = await client.post(
+        "/auth/login",
+        json={"email": firm["email"], "password": PASSWORD},
+        headers={"Origin": "https://lawmate.com.ng"},
+    )
     cookie = login.headers["set-cookie"].lower()
     assert "refresh_token=" in cookie
     assert "httponly" in cookie

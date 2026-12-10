@@ -6,7 +6,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from httpx import AsyncClient
 
-from app.services.invoice_service import _accent_palette, _monogram
+from app.services.invoice_service import _accent_palette, _money
+
+_PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 20
 
 REGISTER = {
     "email": "pdf-layout@test.ng",
@@ -19,7 +21,7 @@ REGISTER = {
 async def _render_html(client: AsyncClient, headers: dict, invoice_id: str) -> str:
     rendered: list[str] = []
 
-    def capture(html, dest):
+    def capture(html, dest, **kwargs):
         rendered.append(html)
         dest.write(b"%PDF-1.4 test")
         return MagicMock(err=0)
@@ -67,8 +69,9 @@ async def test_draft_invoice_pdf_layout(client: AsyncClient):
     assert "Not yet issued" in html
     assert "VAT (7.5%)" in html
     assert "accounts@acne.ng" in html and "12 Admiralty Way, Lekki" in html
-    assert ">AA<" in html  # monogram when there is no logo
-    assert "How to pay" not in html  # no bank details set yet
+    assert 'class="wordmark">Aesir Attorneys<' in html  # firm name stands in for a missing logo
+    assert "\u20a650,000.00" in html  # Naira sign, not "NGN"
+    assert "PAYMENT METHOD" not in html  # no bank details set yet
     assert "Page <pdf:pagenumber" in html
 
 
@@ -92,7 +95,7 @@ async def test_issued_invoice_pdf_shows_number_and_bank_details(client: AsyncCli
 
     html = await _render_html(client, headers, invoice_id)
     assert number in html
-    assert "How to pay" in html
+    assert "PAYMENT METHOD" in html
     assert "Zenith Bank" in html and "1012345678" in html
     assert "Aesir Attorneys" in html  # account name falls back to the firm name
     assert "Payment due within 14 days." in html
@@ -108,7 +111,43 @@ def test_accent_palette_defaults_and_darkens_light_colours():
     assert _accent_palette("#ffee88")["base"] != "#ffee88"
 
 
-def test_monogram():
-    assert _monogram("Aesir Attorneys") == "AA"
-    assert _monogram("Bello & Partners LLP") == "BP"
-    assert _monogram("Chambers") == "C"
+def test_money_uses_naira_sign():
+    assert _money(5_000_000) == "\u20a650,000.00"
+    assert _money(-150) == "-\u20a61.50"
+    assert _money(100, "USD") == "USD 1.00"
+
+
+@pytest.mark.asyncio
+async def test_letterhead_upload_and_removal(client: AsyncClient):
+    headers, _ = await _setup(client)
+    fake_url = "https://test.supabase.co/storage/v1/object/public/org-logos/org/letterhead.png?v=1"
+    with (
+        patch("app.core.config.settings.supabase_url", "https://test.supabase.co"),
+        patch("app.core.config.settings.supabase_service_role_key", "key"),
+        patch(
+            "app.services.supabase_storage_service.SupabaseStorageService.upload_logo",
+            return_value=fake_url,
+        ) as upload,
+    ):
+        resp = await client.post(
+            "/auth/organisation/letterhead",
+            files={"file": ("letterhead.png", _PNG_BYTES, "image/png")},
+            headers=headers,
+        )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["letterhead_url"] == fake_url
+    assert upload.call_args.kwargs["name"] == "letterhead"
+
+    resp = await client.delete("/auth/organisation/letterhead", headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["letterhead_url"] is None
+
+
+@pytest.mark.asyncio
+async def test_letterhead_replaces_header_band(client: AsyncClient):
+    headers, invoice_id = await _setup(client)
+    image = {"src": "data:image/png;base64,AAAA", "width": 595, "height": 120}
+    with patch("app.services.invoice_service._load_image", side_effect=[None, image]):
+        html = await _render_html(client, headers, invoice_id)
+    assert 'src="data:image/png;base64,AAAA"' in html
+    assert 'class="wordmark"' not in html

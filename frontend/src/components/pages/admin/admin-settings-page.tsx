@@ -33,6 +33,7 @@ interface OrgDetails {
   tin?: string | null;
   vat_reg_no?: string | null;
   logo_url?: string | null;
+  letterhead_url?: string | null;
   address?: string | null;
   phone?: string | null;
   website?: string | null;
@@ -48,13 +49,13 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 
-async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
+async function uploadOrganisationImage(file: File, kind: 'logo' | 'letterhead'): Promise<OrgDetails> {
   const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
   const token = apiClient.getAccessToken();
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch(`${BASE_URL}/auth/organisation/logo`, {
+  const response = await fetch(`${BASE_URL}/auth/organisation/${kind}`, {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: formData,
@@ -62,7 +63,7 @@ async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiClientError(response.status, body?.detail || 'Unable to upload logo.');
+    throw new ApiClientError(response.status, body?.detail || `Unable to upload ${kind}.`);
   }
   return response.json() as Promise<OrgDetails>;
 }
@@ -103,6 +104,8 @@ function AdminSettingsContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isUploadingLetterhead, setIsUploadingLetterhead] = useState(false);
+  const letterheadInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const logoInputRef = useRef<HTMLInputElement>(null);
 
@@ -238,7 +241,7 @@ function AdminSettingsContent() {
 
     setIsUploadingLogo(true);
     try {
-      const updated = await uploadOrganisationLogo(file);
+      const updated = await uploadOrganisationImage(file, 'logo');
       applyUpdatedOrg(updated);
       toast.success('Logo updated.');
     } catch (err) {
@@ -246,6 +249,43 @@ function AdminSettingsContent() {
       toast.error(msg);
     } finally {
       setIsUploadingLogo(false);
+    }
+  };
+
+  const handleLetterheadFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) {
+      toast.error('Letterhead must be a PNG or JPEG image.');
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      toast.error('Letterhead must be under 5 MB.');
+      return;
+    }
+    setIsUploadingLetterhead(true);
+    try {
+      const updated = await uploadOrganisationImage(file, 'letterhead');
+      applyUpdatedOrg(updated);
+      toast.success('Letterhead updated. New invoices will use it.');
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.detail : 'Unable to upload letterhead.');
+    } finally {
+      setIsUploadingLetterhead(false);
+    }
+  };
+
+  const handleRemoveLetterhead = async () => {
+    setIsUploadingLetterhead(true);
+    try {
+      const updated = await apiClient.delete<OrgDetails>('/auth/organisation/letterhead');
+      applyUpdatedOrg(updated);
+      toast.success('Letterhead removed. Invoices use the standard header.');
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.detail : 'Unable to remove letterhead.');
+    } finally {
+      setIsUploadingLetterhead(false);
     }
   };
 
@@ -316,6 +356,54 @@ function AdminSettingsContent() {
                   </div>
                   <p className="text-xs text-slate-400">PNG or JPEG, up to 5 MB. Shown in the sidebar and on invoices.</p>
                 </div>
+              </div>
+
+              {/* Invoice letterhead */}
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Invoice Letterhead</Label>
+                {orgDetails?.letterhead_url && (
+                  <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700">
+                    <img src={orgDetails.letterhead_url} alt="Invoice letterhead" className="w-full object-contain" />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={letterheadInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    className="hidden"
+                    onChange={handleLetterheadFileChange}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingLetterhead}
+                    onClick={() => letterheadInputRef.current?.click()}
+                  >
+                    {isUploadingLetterhead ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    {orgDetails?.letterhead_url ? 'Replace Letterhead' : 'Upload Letterhead'}
+                  </Button>
+                  {orgDetails?.letterhead_url && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isUploadingLetterhead}
+                      onClick={handleRemoveLetterhead}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Optional. A wide image of the top of your letterhead (about 2400 × 500 px works well). When set, it
+                  replaces the header band on every invoice.
+                </p>
               </div>
 
               <Separator />

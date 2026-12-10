@@ -192,6 +192,7 @@ class OrgResponse(BaseModel):
     tin: str | None = None
     vat_reg_no: str | None = None
     logo_url: str | None = None
+    letterhead_url: str | None = None
     address: str | None = None
     phone: str | None = None
     website: str | None = None

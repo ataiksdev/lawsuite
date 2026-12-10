@@ -74,7 +74,7 @@ async def test_invoice_pdf_html_escapes_user_text(client: AsyncClient):
 
     rendered: list[str] = []
 
-    def capture(html, dest):
+    def capture(html, dest, **kwargs):
         rendered.append(html)
         dest.write(b"%PDF-1.4 test")
         return MagicMock(err=0)

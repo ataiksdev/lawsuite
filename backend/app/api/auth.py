@@ -537,24 +537,7 @@ async def upload_organisation_logo(
     Requires SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY to be configured —
     returns 503 otherwise (see SupabaseStorageService).
     """
-    file_bytes = await file.read()
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(file_bytes) > _LOGO_MAX_SIZE_BYTES:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Logo exceeds maximum size of 5 MB (got {len(file_bytes) / 1024 / 1024:.1f} MB).",
-        )
-
-    filename = file.filename or ""
-    ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if ext not in _LOGO_ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail=f"Unsupported file type '{ext or 'unknown'}'. Allowed: .png, .jpg, .jpeg",
-        )
-    validate_upload(filename, file_bytes)
-
+    filename, file_bytes = await _read_branding_image(file, "Logo")
     storage = SupabaseStorageService()
     logo_url = await storage.upload_logo(
         org_id=current_user.org_id,
@@ -566,6 +549,60 @@ async def upload_organisation_logo(
     service = AuthService(db)
     org = await service.set_organisation_logo(current_user.org_id, logo_url)
     return OrgResponse.model_validate(org)
+
+
+@router.post("/organisation/letterhead", response_model=OrgResponse)
+async def upload_organisation_letterhead(
+    current_user: AdminUser,
+    db: DB,
+    file: UploadFile = File(...),
+):
+    """
+    Upload (or replace) the letterhead image printed across the top of every
+    invoice in place of the standard header. Admin only. Same storage and
+    limits as the logo.
+    """
+    filename, file_bytes = await _read_branding_image(file, "Letterhead")
+    storage = SupabaseStorageService()
+    url = await storage.upload_logo(
+        org_id=current_user.org_id,
+        file_bytes=file_bytes,
+        filename=filename,
+        mime_type=file.content_type or "image/png",
+        name="letterhead",
+    )
+    service = AuthService(db)
+    org = await service.set_organisation_letterhead(current_user.org_id, url)
+    return OrgResponse.model_validate(org)
+
+
+@router.delete("/organisation/letterhead", response_model=OrgResponse)
+async def remove_organisation_letterhead(current_user: AdminUser, db: DB):
+    """Stop using the letterhead image; invoices go back to the standard header. Admin only."""
+    service = AuthService(db)
+    org = await service.set_organisation_letterhead(current_user.org_id, None)
+    return OrgResponse.model_validate(org)
+
+
+async def _read_branding_image(file: UploadFile, label: str) -> tuple[str, bytes]:
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(file_bytes) > _LOGO_MAX_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"{label} exceeds maximum size of 5 MB (got {len(file_bytes) / 1024 / 1024:.1f} MB).",
+        )
+
+    filename = file.filename or ""
+    ext = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in _LOGO_ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"Unsupported file type '{ext or 'unknown'}'. Allowed: .png, .jpg, .jpeg",
+        )
+    validate_upload(filename, file_bytes)
+    return filename, file_bytes
 
 
 # ─── Member management ────────────────────────────────────────────────────────

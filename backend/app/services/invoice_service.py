@@ -76,9 +76,11 @@ _STATUS_LABELS = {
     InvoiceStatus.written_off: ("WRITTEN OFF", "#5f6670"),
 }
 
-# Logo slot on the letterhead, in points.
-_LOGO_MAX_W = 120
-_LOGO_MAX_H = 46
+# Image slots on the invoice, in points (A4 is 595pt wide).
+_LOGO_MAX_W = 170
+_LOGO_MAX_H = 64
+_LETTERHEAD_W = 595
+_LETTERHEAD_MAX_H = 190
 _LOGO_MAX_BYTES = 5 * 1024 * 1024  # matches the logo upload limit
 
 
@@ -99,13 +101,20 @@ def _accent_palette(brand_color: str | None) -> dict[str, str]:
     r, g, b = (int(base[i : i + 2], 16) for i in (1, 3, 5))
     if 0.299 * r + 0.587 * g + 0.114 * b > 170:
         base = _mix(base, "#000000", 0.45)
-    return {"base": base, "tint": _mix(base, "#ffffff", 0.93), "line": _mix(base, "#ffffff", 0.6)}
+    return {
+        "base": base,
+        "tint": _mix(base, "#ffffff", 0.93),
+        "soft": _mix(base, "#ffffff", 0.84),
+        "line": _mix(base, "#ffffff", 0.6),
+    }
 
 
-def _monogram(name: str) -> str:
-    stop = {"and", "&", "of", "the", "llp", "ltd", "plc"}
-    words = [w for w in name.replace("&", " ").split() if w.lower() not in stop and w[:1].isalnum()]
-    return "".join(w[0] for w in words[:2]).upper() or "?"
+def _money(kobo: int, currency: str = "NGN") -> str:
+    # The invoice embeds Carlito, which has the Naira glyph, so NGN prints as ₦.
+    if currency == "NGN":
+        sign = "-" if kobo < 0 else ""
+        return f"{sign}\u20a6{abs(kobo) / 100:,.2f}"
+    return _format_kobo(kobo, currency)
 
 
 def _fmt_date(value: date | datetime | None) -> str | None:
@@ -123,11 +132,12 @@ def _fmt_qty(quantity) -> str:
     return f"{q:,.0f}" if q == q.to_integral_value() else f"{q.normalize():f}"
 
 
-async def _load_logo(logo_url: str | None) -> dict | None:
-    """Fetch the firm logo and size it to fit the letterhead slot, keeping its
-    aspect ratio. Embedded as a data URI so xhtml2pdf never fetches remotely.
-    Any failure falls back to the monogram."""
-    if not logo_url or not logo_url.startswith("https://"):
+async def _load_image(url: str | None, max_w: float, max_h: float) -> dict | None:
+    """Fetch a firm branding image (logo or letterhead) and size it to fit
+    max_w x max_h points, keeping its aspect ratio. Embedded as a data URI so
+    xhtml2pdf never fetches remotely. Any failure returns None and the
+    invoice falls back to its text header."""
+    if not url or not url.startswith("https://"):
         return None
     try:
         import base64
@@ -136,7 +146,7 @@ async def _load_logo(logo_url: str | None) -> dict | None:
         from PIL import Image
 
         async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as http:
-            resp = await http.get(logo_url)
+            resp = await http.get(url)
         if resp.status_code != 200 or len(resp.content) > _LOGO_MAX_BYTES:
             return None
         with Image.open(BytesIO(resp.content)) as img:
@@ -144,7 +154,7 @@ async def _load_logo(logo_url: str | None) -> dict | None:
             fmt = (img.format or "PNG").lower()
         if fmt not in ("png", "jpeg", "gif") or not w or not h:
             return None
-        scale = min(_LOGO_MAX_W / w, _LOGO_MAX_H / h)
+        scale = min(max_w / w, max_h / h)
         return {
             "src": f"data:image/{fmt};base64,{base64.b64encode(resp.content).decode()}",
             "width": max(1, round(w * scale)),
@@ -161,6 +171,7 @@ def build_invoice_html(
     client: Client,
     matters: list[Matter],
     logo: dict | None = None,
+    letterhead: dict | None = None,
 ) -> str:
     """Render the invoice template to HTML. Pure (no DB/network) so the
     layout can be previewed and tested with plain objects."""
@@ -186,21 +197,21 @@ def build_invoice_html(
                 "description": item.description,
                 "sub": "  ·  ".join(sub_parts) or None,
                 "quantity_display": _fmt_qty(item.quantity),
-                "unit_amount_display": _format_kobo(item.unit_amount_kobo, currency),
-                "amount_display": _format_kobo(item.amount_kobo, currency),
+                "unit_amount_display": _money(item.unit_amount_kobo, currency),
+                "amount_display": _money(item.amount_kobo, currency),
             }
         )
 
     balance_due_kobo = invoice.net_payable_kobo - invoice.amount_paid_kobo
     totals = {
-        "subtotal_display": _format_kobo(invoice.subtotal_kobo, currency),
-        "disbursements_display": _format_kobo(invoice.disbursements_kobo, currency),
-        "vat_display": _format_kobo(invoice.vat_kobo, currency),
-        "total_display": _format_kobo(invoice.total_kobo, currency),
-        "wht_display": _format_kobo(invoice.wht_kobo, currency),
-        "net_payable_display": _format_kobo(invoice.net_payable_kobo, currency),
-        "amount_paid_display": _format_kobo(invoice.amount_paid_kobo, currency),
-        "balance_due_display": _format_kobo(balance_due_kobo, currency),
+        "subtotal_display": _money(invoice.subtotal_kobo, currency),
+        "disbursements_display": _money(invoice.disbursements_kobo, currency),
+        "vat_display": _money(invoice.vat_kobo, currency),
+        "total_display": _money(invoice.total_kobo, currency),
+        "wht_display": _money(invoice.wht_kobo, currency),
+        "net_payable_display": _money(invoice.net_payable_kobo, currency),
+        "amount_paid_display": _money(invoice.amount_paid_kobo, currency),
+        "balance_due_display": _money(balance_due_kobo, currency),
         "has_disbursements": invoice.disbursements_kobo != 0,
         "has_wht": invoice.wht_kobo != 0,
         "has_payments": invoice.amount_paid_kobo != 0,
@@ -242,7 +253,7 @@ def build_invoice_html(
         terms=organisation.invoice_terms,
         accent=_accent_palette(organisation.brand_color),
         logo=logo,
-        monogram=_monogram(organisation.name),
+        letterhead=letterhead,
     )
 
 
@@ -251,7 +262,8 @@ class InvoiceService:
         self.db = db
         self.activity = ActivityService(db)
         self.audit = AuditLogService(db)
-        template_dir = os.path.join(os.path.dirname(__file__), "..", "templates")
+        template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "templates"))
+        self.template_dir = template_dir
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape(["html"]))
 
     # ── Helpers ───────────────────────────────────────────────────────────
@@ -934,7 +946,8 @@ class InvoiceService:
             for matter in matters_result.scalars().all():
                 matters_by_id[matter.id] = matter
 
-        logo = await _load_logo(organisation.logo_url)
+        logo = await _load_image(organisation.logo_url, _LOGO_MAX_W, _LOGO_MAX_H)
+        letterhead = await _load_image(organisation.letterhead_url, _LETTERHEAD_W, _LETTERHEAD_MAX_H)
         html = build_invoice_html(
             self.jinja_env,
             invoice,
@@ -942,10 +955,12 @@ class InvoiceService:
             client,
             [matters_by_id[m] for m in matter_ids if m in matters_by_id],
             logo,
+            letterhead,
         )
 
         buffer = BytesIO()
-        result = pisa.CreatePDF(html, dest=buffer)
+        # path= lets the template's @font-face rules load app/templates/fonts/.
+        result = pisa.CreatePDF(html, dest=buffer, path=os.path.join(self.template_dir, "invoice.html"))
         if result.err:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to render invoice PDF"

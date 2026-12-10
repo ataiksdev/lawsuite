@@ -69,6 +69,9 @@ class Organisation(Base):
     # in-app (sidebar, org switcher). logo_url points at a Supabase Storage
     # object (see LogoService); nullable everywhere, no default look.
     logo_url: Mapped[str | None] = mapped_column(String(500))
+    # Optional full-width letterhead image; when set it replaces the
+    # invoice's whole header band (see invoice.html).
+    letterhead_url: Mapped[str | None] = mapped_column(String(500))
     address: Mapped[str | None] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(String(50))
     website: Mapped[str | None] = mapped_column(String(255))

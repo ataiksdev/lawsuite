@@ -337,7 +337,7 @@ export function MfaSettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="mx-auto space-y-6 max-w-2xl">
       <div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">Two-Factor Authentication</h2>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">

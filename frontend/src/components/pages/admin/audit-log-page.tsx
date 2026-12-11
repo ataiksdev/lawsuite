@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, ShieldAlert, History } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { UserRole } from '@/lib/types';
-import { handleApiError } from '@/lib/error-utils';
+import { LoadError } from '@/components/shared/load-error';
+import { extractErrorMessage } from '@/lib/error-utils';
 import { listAuditLogs, type BackendAuditLog } from '@/lib/api/audit-logs';
 import { listMembers, type MemberSummary } from '@/lib/api/members';
 
@@ -35,12 +36,15 @@ export function AuditLogPage() {
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!isAdmin) { setIsLoading(false); return; }
     let cancelled = false;
     async function load() {
       setIsLoading(true);
+      setLoadError(null);
       try {
         const [logsRes, membersRes] = await Promise.all([
           listAuditLogs({ page, page_size: PAGE_SIZE }),
@@ -53,14 +57,14 @@ export function AuditLogPage() {
           setMembers(membersRes);
         }
       } catch (err) {
-        if (!cancelled) handleApiError(err, 'Unable to load the audit log right now.');
+        if (!cancelled) setLoadError(extractErrorMessage(err, 'Unable to load the audit log right now.'));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
     void load();
     return () => { cancelled = true; };
-  }, [isAdmin, page]);
+  }, [isAdmin, page, reloadKey]);
 
   const actorNameById = React.useMemo(() => {
     const map = new Map<string, string>();
@@ -101,6 +105,8 @@ export function AuditLogPage() {
             <Loader2 className="h-4 w-4 animate-spin" /> Loading audit log...
           </CardContent>
         </Card>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : entries.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">

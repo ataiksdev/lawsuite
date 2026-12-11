@@ -802,6 +802,8 @@ export function AppShell({ children }: AppShellProps) {
         description: 'See how clients, matters, and everything else fit together.',
         action: { label: 'Start Tour', onClick: startTour },
         duration: 12000,
+        position: 'bottom-left',
+        closeButton: true,
       });
       markPromptSeen();
     }, 1500);

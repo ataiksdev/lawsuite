@@ -64,7 +64,7 @@ export default function RootLayout({
           <HighContrastEffect />
           <EnvironmentBanner />
           {children}
-          <Toaster position="top-right" richColors />
+          <Toaster position="bottom-right" richColors closeButton />
         </ThemeProvider>
         {!isDesktopBuild && <Analytics />}
       </body>

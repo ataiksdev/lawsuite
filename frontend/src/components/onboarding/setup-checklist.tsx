@@ -9,6 +9,8 @@ import { CheckCircle2, Circle, X } from 'lucide-react';
 import { navigate } from '@/lib/router';
 import { listCalendarEvents } from '@/lib/api/calendar';
 import { getGoogleIntegrationStatus } from '@/lib/api/integrations';
+import { useAuthStore } from '@/lib/auth-store';
+import { PLANS } from '@/lib/plans';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 
@@ -41,6 +43,10 @@ function readDismissed(): boolean {
 
 export function SetupChecklist({ clients, matters, members, isAdmin, loading }: Props) {
   const [dismissed, setDismissed] = useState(readDismissed);
+  const plan = useAuthStore((state) => state.organisation?.plan);
+  // Only suggest inviting a colleague when the plan has room for one.
+  const maxSeats = PLANS.find((entry) => entry.id === plan)?.max_seats;
+  const canInvite = maxSeats !== 1;
   const [eventFound, setHasEvent] = useState<boolean | null>(null);
   const [driveConnected, setDriveConnected] = useState<boolean | null>(null);
   // A court date needs a matter, so with no matters there is nothing to look up.
@@ -65,9 +71,11 @@ export function SetupChecklist({ clients, matters, members, isAdmin, loading }: 
   const steps: Step[] = [
     { id: 'client', label: 'Add your first client', hint: 'Every matter belongs to a client.', done: clients > 0, action: 'Add client', path: '/clients/new' },
     { id: 'matter', label: 'Open a matter', hint: 'Tasks, documents, notes and dates attach to it.', done: matters > 0, action: 'New matter', path: '/matters/new' },
-    { id: 'event', label: 'Add a court date or deadline', hint: 'Open a matter, then add it under Calendar.', done: hasEvent, action: 'Open matters', path: '/matters' },
-    { id: 'team', label: 'Invite a colleague', hint: 'Give them Admin, Member or Viewer access.', done: members > 1, action: 'Invite', path: '/admin/team' },
+    { id: 'event', label: 'Add a court date or deadline', hint: 'Open a matter, then use Add court date on its Court dates tab.', done: hasEvent, action: 'Open matters', path: '/matters' },
   ];
+  if (canInvite && isAdmin) {
+    steps.push({ id: 'team', label: 'Invite a colleague', hint: 'Give them Admin, Member or Viewer access.', done: members > 1, action: 'Invite', path: '/admin/team' });
+  }
   if (isAdmin && driveConnected !== null) {
     steps.push({
       id: 'drive',

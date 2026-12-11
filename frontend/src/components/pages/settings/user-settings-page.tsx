@@ -82,6 +82,8 @@ const mockSessions: Session[] = [
 // User Settings Page
 // ============================================================================
 
+const PROFILE_TITLES = ['Barrister', 'Mr', 'Mrs', 'Ms', 'Dr', 'SAN', 'Prof.', 'Chief'];
+
 export function UserSettingsPage() {
   const { user } = useAuthStore();
   const { theme, setTheme } = useTheme();
@@ -89,6 +91,7 @@ export function UserSettingsPage() {
 
   const [firstName, setFirstName] = useState(user?.first_name || '');
   const [lastName, setLastName] = useState(user?.last_name || '');
+  const [title, setTitle] = useState(user?.title || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Change password dialog state
@@ -129,13 +132,38 @@ export function UserSettingsPage() {
 
   const userInitials = `${user.first_name[0]}${user.last_name[0]}`;
 
-  const handleSaveProfile = () => {
+  const profileUnchanged =
+    firstName.trim() === user.first_name &&
+    lastName.trim() === user.last_name &&
+    title.trim() === (user.title || '');
+
+  const handleSaveProfile = async () => {
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+    if (fullName.length < 2) {
+      toast.error('Please enter your name');
+      return;
+    }
     setSavingProfile(true);
-    setTimeout(() => {
+    try {
+      const updated = await apiClient.patch<{ full_name: string; title?: string | null }>('/auth/me', {
+        full_name: fullName,
+        title: title.trim(),
+      });
+      const parts = (updated.full_name || fullName).trim().split(/\s+/);
+      useAuthStore.getState().setUser({
+        ...user,
+        first_name: parts[0] ?? '',
+        last_name: parts.slice(1).join(' '),
+        title: updated.title ?? undefined,
+      });
+      toast.success('Profile updated');
+    } catch (err) {
+      toast.error('Could not save your profile', {
+        description: err instanceof ApiClientError ? err.message : 'Please try again.',
+      });
+    } finally {
       setSavingProfile(false);
-      useAuthStore.getState().setUser({ ...user, first_name: firstName, last_name: lastName });
-      toast.success('Profile updated', { description: 'Your name has been updated.' });
-    }, 800);
+    }
   };
 
   const handleChangePassword = async () => {
@@ -208,6 +236,27 @@ export function UserSettingsPage() {
 
           <Separator />
 
+          <div className="space-y-2 max-w-xs">
+            <Label htmlFor="title">Title</Label>
+            <select
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              aria-describedby="title-hint"
+              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">None</option>
+              {[...PROFILE_TITLES, ...(title && !PROFILE_TITLES.includes(title) ? [title] : [])].map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <p id="title-hint" className="text-xs text-slate-400">
+              Used when Lawmate greets you. Leave blank to be greeted by your first name.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="first-name">First Name</Label>
@@ -226,7 +275,7 @@ export function UserSettingsPage() {
           </div>
 
           <div className="flex justify-end">
-            <Button onClick={handleSaveProfile} disabled={savingProfile || (firstName === user.first_name && lastName === user.last_name)} className="bg-emerald-600 hover:bg-emerald-700">
+            <Button onClick={handleSaveProfile} disabled={savingProfile || profileUnchanged} className="bg-emerald-600 hover:bg-emerald-700">
               {savingProfile ? 'Saving...' : 'Save Changes'}
             </Button>
           </div>
@@ -385,7 +434,7 @@ export function UserSettingsPage() {
                 Bolder borders, sharper colors, and no shadows for easier reading. Applies on top of your light or dark mode.
               </p>
             </div>
-            <Switch checked={highContrast} onCheckedChange={() => toggleHighContrast()} />
+            <Switch aria-label="High contrast" checked={highContrast} onCheckedChange={() => toggleHighContrast()} />
           </div>
 
           <Separator />
@@ -411,6 +460,7 @@ export function UserSettingsPage() {
                     <p className="text-xs text-slate-400">{desc}</p>
                   </div>
                   <Switch
+                    aria-label={label}
                     disabled={!emailNotifications}
                     checked={emailNotifications ? emailNotifications[key] : false}
                     onCheckedChange={(checked) => handleToggleNotification(key, checked)}

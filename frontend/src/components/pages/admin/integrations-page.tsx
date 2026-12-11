@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 function FeatureCard({
   icon: Icon,
@@ -226,14 +227,7 @@ export function IntegrationsPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-slate-200/80 dark:border-slate-700/80">
-          <CardContent className="flex items-center gap-3 py-8">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            <span className="text-sm text-slate-600 dark:text-slate-400">
-              Loading integration status...
-            </span>
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={3} label="Loading integrations" />
       ) : error ? (
         <Card className="border-slate-200/80 dark:border-slate-700/80">
           <CardContent className="space-y-4 py-8">

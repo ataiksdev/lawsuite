@@ -369,7 +369,7 @@ function OrgDetailSheet({
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Override Plan</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Select value={planValue} onValueChange={(v) => setPlanValue(v as 'free' | 'solo' | 'pro' | 'firm' | 'agency')}>
-                    <SelectTrigger className="sm:w-36">
+                    <SelectTrigger aria-label="Plan" className="sm:w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -475,7 +475,7 @@ function OrgDetailSheet({
                             onClick={() => setFeatureFlags((f) => ({ ...f, [key]: false }))}
                           >Off</button>
                           {isSet && (
-                            <button
+                            <button aria-label="Clear override"
                               className="rounded px-1.5 py-0.5 text-xs text-slate-400 hover:text-slate-600"
                               onClick={() => setFeatureFlags((f) => { const n = { ...f }; delete n[key]; return n; })}
                             ><X className="h-3 w-3" /></button>
@@ -779,7 +779,7 @@ export function PlatformAdminPage() {
           />
         </div>
         <Select value={trialFilter} onValueChange={(v) => { setTrialFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="Plan status" className="w-40">
             <Filter className="h-3.5 w-3.5 mr-2 text-slate-400" />
             <SelectValue placeholder="Trial" />
           </SelectTrigger>
@@ -914,7 +914,7 @@ export function PlatformAdminPage() {
             Showing {(page - 1) * 25 + 1}–{Math.min(page * 25, total)} of {total} organisations
           </span>
           <div className="flex items-center gap-2">
-            <Button
+            <Button aria-label="Previous page"
               variant="outline"
               size="sm"
               disabled={page <= 1}
@@ -925,7 +925,7 @@ export function PlatformAdminPage() {
             <span className="font-medium text-slate-700 dark:text-slate-300">
               {page} / {pages}
             </span>
-            <Button
+            <Button aria-label="Next page"
               variant="outline"
               size="sm"
               disabled={page >= pages}

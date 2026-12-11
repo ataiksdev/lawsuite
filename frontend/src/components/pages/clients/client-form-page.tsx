@@ -375,10 +375,12 @@ export function ClientFormPage() {
                     <SelectTrigger id="client-type" className="h-10"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="individual">Individual</SelectItem>
-                      <SelectItem value="corporate">Corporate</SelectItem>
+                      <SelectItem value="corporate">Company or organisation</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-400">Corporate clients always have WHT withheld; individuals only above the monthly safe-harbour threshold.</p>
+                  <p className="text-xs text-slate-400">
+                    Companies deduct withholding tax (WHT) from every invoice. Individuals only deduct it once their bills from you pass ₦2 million in a month.
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="tin">Tax Identification Number (TIN)</Label>
@@ -397,7 +399,7 @@ export function ClientFormPage() {
               </div>
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={formData.vat_registered} onCheckedChange={(v) => updateVatRegistered(!!v)} />
-                VAT registered
+                This client is registered for VAT
               </label>
             </div>
 

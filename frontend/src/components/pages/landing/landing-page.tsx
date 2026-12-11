@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { navigate } from '@/lib/router';
@@ -60,9 +60,14 @@ function CheckItem({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function LandingPage() {
+export function LandingPage({ initialSection }: { initialSection?: 'pricing' } = {}) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [annualBilling, setAnnualBilling] = useState(false);
+
+  // lawmate.com.ng/pricing opens the landing page at its pricing section.
+  useEffect(() => {
+    if (initialSection) document.getElementById(initialSection)?.scrollIntoView();
+  }, [initialSection]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -75,7 +80,7 @@ export function LandingPage() {
       <header className="sticky top-0 z-50 bg-background border-b border-border">
         <div className="max-w-[1120px] mx-auto flex items-center gap-8 px-4 sm:px-8 py-4">
           <a
-            href="#/"
+            href="/"
             className="flex items-center gap-2 text-xl font-semibold tracking-tight mr-auto"
           >
             <img src="/logo.svg" alt="" className="h-7 w-7" />
@@ -122,6 +127,10 @@ export function LandingPage() {
                 <button onClick={() => scrollToSection('features')} className="text-left py-2 text-sm">Features</button>
                 <button onClick={() => scrollToSection('security')} className="text-left py-2 text-sm">Security</button>
                 <button onClick={() => scrollToSection('pricing')} className="text-left py-2 text-sm">Pricing</button>
+                <div className="flex items-center justify-between py-2 text-sm">
+                  <span>Appearance</span>
+                  <ThemeToggle />
+                </div>
                 <div className="flex flex-col gap-2 pt-3 mt-2 border-t border-border">
                   <Button variant="secondary" className="w-full" onClick={() => navigate('/login')}>Sign In</Button>
                   <Button className="w-full" onClick={() => navigate('/register')}>Get Started</Button>
@@ -135,12 +144,8 @@ export function LandingPage() {
       <div className="max-w-[1120px] mx-auto px-4 sm:px-8">
         {/* ── Hero ── */}
         <section className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-10 lg:gap-16 items-center py-14 sm:py-20">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="flex flex-col items-start gap-4"
-          >
+          {/* Visible from the first paint: a slow phone should never see an empty page. */}
+          <div className="flex flex-col items-start gap-4">
             <Badge variant="outline" className="whitespace-normal text-left">
               Built for Nigerian law firms
             </Badge>
@@ -165,7 +170,7 @@ export function LandingPage() {
               <span aria-hidden="true">·</span>
               <span>Cancel anytime</span>
             </div>
-          </motion.div>
+          </div>
 
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
@@ -257,7 +262,7 @@ export function LandingPage() {
                 <CheckItem>Encrypted in transit and at rest. Each firm&rsquo;s records are kept apart from every other firm&rsquo;s.</CheckItem>
                 <CheckItem>Your firm owns its data. Close your account and we delete it within 30 days.</CheckItem>
               </ul>
-              <a href="#/privacy" className="inline-block mt-4 text-sm font-medium text-primary hover:underline">
+              <a href="/privacy" className="inline-block mt-4 text-sm font-medium text-primary hover:underline">
                 Read the Privacy Policy
               </a>
             </CardContent>
@@ -350,7 +355,7 @@ export function LandingPage() {
 
         {/* ── Footer ── */}
         <footer className="border-t border-border py-8 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
-          <a href="#/" className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <a href="/" className="flex items-center gap-2 text-base font-semibold text-foreground">
             <img src="/logo.svg" alt="" className="h-5 w-5" />
             Lawmate
           </a>
@@ -358,8 +363,8 @@ export function LandingPage() {
             <button onClick={() => scrollToSection('features')} className="hover:text-primary transition-colors">Features</button>
             <button onClick={() => scrollToSection('security')} className="hover:text-primary transition-colors">Security</button>
             <button onClick={() => scrollToSection('pricing')} className="hover:text-primary transition-colors">Pricing</button>
-            <a href="#/privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
-            <a href="#/terms" className="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="/privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="/terms" className="hover:text-primary transition-colors">Terms of Service</a>
           </nav>
           <div className="flex flex-col items-center md:items-end gap-1 text-center md:text-right">
             <span>

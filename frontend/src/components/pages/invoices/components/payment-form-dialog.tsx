@@ -109,9 +109,9 @@ export function PaymentFormDialog({ open, onOpenChange, invoiceId, balanceDueKob
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Method</Label>
+              <Label htmlFor="payment-form-method">Method</Label>
               <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="payment-form-method"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {METHOD_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>

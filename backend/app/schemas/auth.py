@@ -96,6 +96,8 @@ class UpdateMemberRoleRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     full_name: str | None = Field(None, min_length=2, max_length=255)
+    # Empty string clears the title (greet by name only).
+    title: str | None = Field(None, max_length=30)
     email: EmailStr | None = None
 
 
@@ -163,6 +165,34 @@ class UpdateOrgRequest(BaseModel):
     invoice_terms: str | None = Field(None, max_length=2000)
     # Empty string clears the field (back to the Lawmate default colour).
     brand_color: str | None = Field(None, pattern=r"^(#[0-9a-fA-F]{6})?$")
+    # Empty string clears the field (back to MAT-{YYYY}-{NNNN}).
+    matter_ref_pattern: str | None = Field(None, max_length=50)
+    # IANA zone name; empty string clears it (back to Africa/Lagos).
+    timezone: str | None = Field(None, max_length=64)
+
+    @field_validator("matter_ref_pattern")
+    @classmethod
+    def ref_pattern_has_sequence(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return v
+        import re
+
+        if not re.search(r"\{N+\}", v):
+            raise ValueError("The reference pattern needs a number part such as {NNNN}.")
+        return v
+
+    @field_validator("timezone")
+    @classmethod
+    def valid_timezone(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return v
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(v.strip())
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Unknown time zone.")
+        return v
 
 
 # ─── Responses ───────────────────────────────────────────────────────────────
@@ -172,6 +202,7 @@ class UserResponse(BaseModel):
     id: uuid.UUID
     email: str
     full_name: str
+    title: str | None = None
     role: str
     is_active: bool
     is_verified: bool
@@ -211,7 +242,11 @@ class OrgResponse(BaseModel):
     bank_account_number: str | None = None
     invoice_terms: str | None = None
     brand_color: str | None = None
+    matter_ref_pattern: str | None = None
+    timezone: str | None = None
     created_at: datetime
+    # Active members; only filled in by GET /auth/organisation.
+    member_count: int | None = None
 
     model_config = {"from_attributes": True}
 

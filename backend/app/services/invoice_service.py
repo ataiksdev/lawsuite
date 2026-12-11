@@ -31,6 +31,7 @@ from app.models.invoice_line_item import InvoiceLineItem, LineItemKind
 from app.models.matter import Matter
 from app.models.organisation import Organisation
 from app.models.payment import Payment
+from app.models.user import User
 from app.schemas.invoice import InvoiceCreate, InvoiceLineItemCreate, InvoiceLineItemUpdate, UpdateInvoiceRequest
 from app.services import tax_engine
 from app.services.activity_service import ActivityService
@@ -255,6 +256,11 @@ def build_invoice_html(
         logo=logo,
         letterhead=letterhead,
     )
+
+
+def _format_naira(kobo: int, currency: str = "NGN") -> str:
+    amount = f"{kobo / 100:,.2f}"
+    return f"₦{amount}" if currency == "NGN" else f"{currency} {amount}"
 
 
 class InvoiceService:
@@ -891,6 +897,80 @@ class InvoiceService:
         )
         await self.db.delete(invoice)
         await self.db.commit()
+
+    # ── Send to client by email ───────────────────────────────────────────
+
+    async def send_to_client(
+        self,
+        invoice_id: uuid.UUID,
+        org_id: uuid.UUID,
+        actor_id: uuid.UUID,
+        to: str | None,
+        message: str,
+    ) -> str:
+        """Emails an issued invoice, with its PDF, to the client (or the
+        address given). Replies go to the lawyer who sent it."""
+        from app.services import email_service
+
+        invoice = await self._get_invoice(invoice_id, org_id)
+        if invoice.status == InvoiceStatus.draft:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Issue the invoice before sending it to the client",
+            )
+        if invoice.status == InvoiceStatus.void:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A void invoice can't be sent")
+
+        client_result = await self.db.execute(select(Client).where(Client.id == invoice.client_id))
+        client = client_result.scalar_one()
+        recipient = (to or client.email or "").strip()
+        if not recipient:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This client has no email address. Add one on the client's page or type it in.",
+            )
+
+        org_result = await self.db.execute(select(Organisation).where(Organisation.id == org_id))
+        organisation = org_result.scalar_one()
+        actor_result = await self.db.execute(select(User).where(User.id == actor_id))
+        actor = actor_result.scalar_one_or_none()
+
+        pdf_bytes = await self.render_pdf(invoice_id, org_id)
+        number = invoice.number or "invoice"
+        due_text = f"{invoice.due_date.day} {invoice.due_date:%b %Y}" if invoice.due_date else "On receipt"
+        try:
+            await email_service.send_invoice_email(
+                to=recipient,
+                client_name=client.name,
+                firm_name=organisation.name,
+                invoice_number=number,
+                amount_text=_format_naira(invoice.net_payable_kobo, invoice.currency),
+                due_text=due_text,
+                message=message or "",
+                pdf_bytes=pdf_bytes,
+                reply_to=actor.email if actor else None,
+            )
+        except email_service.EmailNotConfiguredError:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Email sending isn't set up for Lawmate yet, so the invoice was not sent.",
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="The email could not be sent. Try again in a few minutes.",
+            )
+
+        await self.audit.log(
+            org_id=org_id,
+            actor_id=actor_id,
+            action="invoice.sent",
+            entity_type="invoice",
+            entity_id=invoice.id,
+            summary=f"Emailed invoice {number} to {recipient}",
+        )
+        await self.db.commit()
+        return recipient
 
     # ── Mark served (Bill of Charges) ─────────────────────────────────────
 

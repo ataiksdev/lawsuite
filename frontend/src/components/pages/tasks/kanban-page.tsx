@@ -132,6 +132,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { CardsSkeleton } from '@/components/shared/list-skeleton';
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -286,7 +287,7 @@ function TaskCard({
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild onPointerDown={(e) => e.stopPropagation()}>
-            <Button
+            <Button aria-label="Task actions"
               variant="ghost" size="icon"
               className="h-6 w-6 opacity-0 group-hover:opacity-100 shrink-0 transition-opacity"
               disabled={isBusy}
@@ -683,7 +684,7 @@ function TaskDetailSheet({
           {/* Status + watch row */}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Select value={task.status} onValueChange={handleStatusChange}>
-              <SelectTrigger className="h-8 w-auto text-sm gap-1.5">
+              <SelectTrigger aria-label="Task status" className="h-8 w-auto text-sm gap-1.5">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -797,7 +798,7 @@ function TaskDetailSheet({
                           <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{c.author_name}</span>
                           <span className="text-xs text-slate-400">{fmtRelative(c.created_at)}</span>
                           {c.author_id === user?.id && (
-                            <button
+                            <button aria-label="Delete comment"
                               className="ml-auto opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-opacity"
                               disabled={deletingCommentId === c.id}
                               onClick={() => void handleDeleteComment(c.id)}
@@ -825,7 +826,7 @@ function TaskDetailSheet({
                               [c.id]: value === 'none' ? '' : value,
                             }))}
                           >
-                            <SelectTrigger className="h-7 w-full sm:w-[220px] text-xs">
+                            <SelectTrigger aria-label="Add this comment to a note" className="h-7 w-full sm:w-[220px] text-xs">
                               <SelectValue placeholder={loadingNotes ? 'Loading notes…' : 'Add to a note'} />
                             </SelectTrigger>
                             <SelectContent>
@@ -926,7 +927,7 @@ function TaskDetailSheet({
                                 <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{note.body}</p>
                               )}
                             </div>
-                            <button
+                            <button aria-label="Unlink note"
                               className="shrink-0 text-slate-300 hover:text-red-500 transition-colors"
                               disabled={unlinkingNoteId === note.id}
                               onClick={() => void handleUnlinkNote(note.id)}
@@ -942,7 +943,7 @@ function TaskDetailSheet({
                     )}
                     <div className="flex gap-2">
                       <Select value={selectedNoteToLink} onValueChange={setSelectedNoteToLink}>
-                        <SelectTrigger className="h-8 text-xs flex-1">
+                        <SelectTrigger aria-label="Note to link" className="h-8 text-xs flex-1">
                           <SelectValue placeholder={loadingNotes ? 'Loading…' : 'Link an existing note…'} />
                         </SelectTrigger>
                         <SelectContent>
@@ -955,7 +956,7 @@ function TaskDetailSheet({
                             ))}
                         </SelectContent>
                       </Select>
-                      <Button
+                      <Button aria-label="Link a note"
                         size="sm"
                         variant="outline"
                         className="h-8 text-xs shrink-0"
@@ -997,7 +998,7 @@ function TaskDetailSheet({
                                   <ExternalLink className="h-3.5 w-3.5" />
                                 </a>
                               )}
-                              <button
+                              <button aria-label="Unlink document"
                                 className="text-slate-300 hover:text-red-500 transition-colors"
                                 disabled={unlinkingDocId === doc.id}
                                 onClick={() => void handleUnlinkDoc(doc.id)}
@@ -1014,7 +1015,7 @@ function TaskDetailSheet({
                     )}
                     <div className="flex gap-2">
                       <Select value={selectedDocToLink} onValueChange={setSelectedDocToLink}>
-                        <SelectTrigger className="h-8 text-xs flex-1">
+                        <SelectTrigger aria-label="Document to link" className="h-8 text-xs flex-1">
                           <SelectValue placeholder={matterDocs.length === 0 ? 'No documents in this matter' : 'Link a document…'} />
                         </SelectTrigger>
                         <SelectContent>
@@ -1025,7 +1026,7 @@ function TaskDetailSheet({
                             ))}
                         </SelectContent>
                       </Select>
-                      <Button
+                      <Button aria-label="Link a document"
                         size="sm"
                         variant="outline"
                         className="h-8 text-xs shrink-0"
@@ -1072,9 +1073,9 @@ function TaskDetailSheet({
 
               {/* Add watcher */}
               <div>
-                <Label className="text-xs text-slate-500 mb-1.5 block">Add team member as watcher</Label>
+                <Label htmlFor="kanban-add-team-member-as-watcher" className="text-xs text-slate-500 mb-1.5 block">Add team member as watcher</Label>
                 <Select onValueChange={(v) => void handleAddWatcher(v)}>
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger id="kanban-add-team-member-as-watcher" className="h-8 text-xs">
                     <SelectValue placeholder="Select member…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1121,27 +1122,27 @@ function TaskFormDialog({
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void onSubmit(state); }}>
           <div className="space-y-2">
-            <Label>Title</Label>
-            <Input value={state.title} onChange={(e) => set({ title: e.target.value })} placeholder="Prepare compliance memo" />
+            <Label htmlFor="kanban-title">Title</Label>
+            <Input id="kanban-title" value={state.title} onChange={(e) => set({ title: e.target.value })} placeholder="Prepare compliance memo" />
           </div>
           <div className="space-y-2">
-            <Label>Notes</Label>
-            <Textarea value={state.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} />
+            <Label htmlFor="kanban-notes">Notes</Label>
+            <Textarea id="kanban-notes" value={state.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
-              <Label>Matter</Label>
+              <Label htmlFor="kanban-matter">Matter</Label>
               <Select value={state.matterId} onValueChange={(v) => set({ matterId: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="kanban-matter"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {matters.map((m) => <SelectItem key={m.id} value={m.id}>{m.reference_no} - {m.title}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Priority</Label>
+              <Label htmlFor="kanban-priority">Priority</Label>
               <Select value={state.priority} onValueChange={(v) => set({ priority: v as BackendTaskPriority })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="kanban-priority"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">Low</SelectItem>
                   <SelectItem value="medium">Medium</SelectItem>
@@ -1150,9 +1151,9 @@ function TaskFormDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Assigned To</Label>
+              <Label htmlFor="kanban-assigned-to">Assigned To</Label>
               <Select value={state.assignedTo} onValueChange={(v) => set({ assignedTo: v })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="kanban-assigned-to"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
                   {members.map((m) => <SelectItem key={m.id} value={m.id}>{m.full_name}</SelectItem>)}
@@ -1160,15 +1161,15 @@ function TaskFormDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Due Date</Label>
-              <Input type="date" value={state.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
+              <Label htmlFor="kanban-due-date">Due Date</Label>
+              <Input id="kanban-due-date" type="date" value={state.dueDate} onChange={(e) => set({ dueDate: e.target.value })} />
             </div>
           </div>
           {state.taskId && (
             <div className="space-y-2">
-              <Label>Status</Label>
+              <Label htmlFor="kanban-status">Status</Label>
               <Select value={state.status} onValueChange={(v) => set({ status: v as BackendTaskStatus })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="kanban-status"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {TASK_COLUMNS.map((c) => <SelectItem key={c.id} value={c.id}>{c.title}</SelectItem>)}
                 </SelectContent>
@@ -1430,12 +1431,7 @@ export function KanbanPage() {
 
   if (isLoading) {
     return (
-      <Card className="border-slate-200/80">
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-500">Loading tasks…</span>
-        </CardContent>
-      </Card>
+      <CardsSkeleton cards={3} label="Loading tasks" />
     );
   }
 
@@ -1492,7 +1488,7 @@ export function KanbanPage() {
           <Input value={kanban.search} onChange={(e) => setKanbanFilters({ search: e.target.value })} placeholder="Search tasks…" className="pl-8 h-8 text-xs" />
         </div>
         <Select value={kanban.matterFilter} onValueChange={(v) => setKanbanFilters({ matterFilter: v })}>
-          <SelectTrigger className="h-8 text-xs w-40">
+          <SelectTrigger aria-label="Filter by matter" className="h-8 text-xs w-40">
             <Briefcase className="h-3.5 w-3.5 mr-2 text-slate-400 shrink-0" />
             <SelectValue placeholder="All Matters" />
           </SelectTrigger>
@@ -1502,7 +1498,7 @@ export function KanbanPage() {
           </SelectContent>
         </Select>
         <Select value={kanban.assigneeFilter} onValueChange={(v) => setKanbanFilters({ assigneeFilter: v, myTasksOnly: false })}>
-          <SelectTrigger className="h-8 text-xs w-44">
+          <SelectTrigger aria-label="Filter by assignee" className="h-8 text-xs w-44">
             <User className="h-3.5 w-3.5 mr-2 text-slate-400 shrink-0" />
             <SelectValue placeholder="All Assignees" />
           </SelectTrigger>

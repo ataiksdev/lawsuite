@@ -46,9 +46,9 @@ export const ROUTES: RouteDefinition[] = [
   { path: '/admin/settings', pattern: /^\/admin\/settings\/?$/, name: 'Organisation', icon: 'building', parent: '/' },
   { path: '/admin/team', pattern: /^\/admin\/team\/?$/, name: 'Team Management', parent: '/' },
   { path: '/admin/integrations', pattern: /^\/admin\/integrations\/?$/, name: 'Integrations', parent: '/' },
-  { path: '/admin/billing', pattern: /^\/admin\/billing\/?$/, name: 'Billing', parent: '/' },
+  { path: '/admin/billing', pattern: /^\/admin\/billing\/?$/, name: 'Subscription', parent: '/' },
   { path: '/admin/finance', pattern: /^\/admin\/finance\/?$/, name: 'Finance', icon: 'line-chart', parent: '/' },
-  { path: '/admin/invoices', pattern: /^\/admin\/invoices\/?$/, name: 'Invoices', icon: 'receipt', parent: '/admin/finance' },
+  { path: '/admin/invoices', pattern: /^\/admin\/invoices\/?$/, name: 'Invoices', icon: 'receipt', parent: '/' },
   { path: '/admin/invoices/:id', pattern: /^\/admin\/invoices\/([^/]+)\/?$/, name: 'Invoice Details', parent: '/admin/invoices' },
   { path: '/admin/audit-log', pattern: /^\/admin\/audit-log\/?$/, name: 'Audit Log', icon: 'history', parent: '/' },
   { path: '/settings', pattern: /^\/settings\/?$/, name: 'Settings', icon: 'settings', parent: '/' },
@@ -58,9 +58,25 @@ export const ROUTES: RouteDefinition[] = [
 // Navigation
 // ============================================================================
 
+/** Public pages that live at a real address (lawmate.com.ng/terms), not a hash. */
+export const PUBLIC_PATHS = ['/pricing', '/terms', '/privacy'] as const;
+
 export function navigate(path: string): void {
-  // Use replaceState-style by just setting hash
+  // On a real-path page such as /terms, move back to the app's root before
+  // setting the hash, so the address reads /#/login and not /terms#/login.
+  if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+    window.history.pushState(null, '', `/#${path}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
   window.location.hash = `#${path}`;
+}
+
+/** Whether a path is a page of the signed-in app (so signing in leads somewhere). */
+export function isAppPath(path: string): boolean {
+  const clean = path.split('?')[0];
+  if (ROUTES.some((route) => route.pattern.test(clean))) return true;
+  return /^\/(settings\/(integrations|billing)|platform|admin)\/?$/.test(clean);
 }
 
 export function replaceNavigation(path: string): void {

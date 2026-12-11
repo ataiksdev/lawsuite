@@ -147,9 +147,9 @@ export function LineItemFormDialog({ open, onOpenChange, invoiceId, matters, lin
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label>Matter (optional)</Label>
+            <Label htmlFor="line-item-form-matter-optional">Matter (optional)</Label>
             <Select value={matterId} onValueChange={(v) => { setMatterId(v); setFeeArrangementId(NONE); setDisbursementId(NONE); }}>
-              <SelectTrigger><SelectValue placeholder="No matter (firm-level line)" /></SelectTrigger>
+              <SelectTrigger id="line-item-form-matter-optional"><SelectValue placeholder="No matter (firm-level line)" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>No matter (firm-level line)</SelectItem>
                 {matters.map((m) => <SelectItem key={m.id} value={m.id}>{m.reference_no} — {m.title}</SelectItem>)}
@@ -159,9 +159,9 @@ export function LineItemFormDialog({ open, onOpenChange, invoiceId, matters, lin
 
           {!isEdit && matterId !== NONE && unbilledDisbursements.length > 0 && (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-              <Label>Pull from unbilled disbursement (optional)</Label>
+              <Label htmlFor="line-item-form-pull-from-unbilled-disbursemen">Pull from unbilled disbursement (optional)</Label>
               <Select value={disbursementId} onValueChange={setDisbursementId}>
-                <SelectTrigger><SelectValue placeholder="Enter details manually instead" /></SelectTrigger>
+                <SelectTrigger id="line-item-form-pull-from-unbilled-disbursemen"><SelectValue placeholder="Enter details manually instead" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>Enter details manually instead</SelectItem>
                   {unbilledDisbursements.map((d) => (
@@ -179,9 +179,9 @@ export function LineItemFormDialog({ open, onOpenChange, invoiceId, matters, lin
             <>
               {matterId !== NONE && feeArrangements.length > 0 && (
                 <div className="space-y-2">
-                  <Label>Fee Arrangement (optional)</Label>
+                  <Label htmlFor="line-item-form-fee-arrangement-optional">Fee Arrangement (optional)</Label>
                   <Select value={feeArrangementId} onValueChange={setFeeArrangementId}>
-                    <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                    <SelectTrigger id="line-item-form-fee-arrangement-optional"><SelectValue placeholder="None" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>None</SelectItem>
                       {feeArrangements.map((fa) => (
@@ -193,9 +193,9 @@ export function LineItemFormDialog({ open, onOpenChange, invoiceId, matters, lin
               )}
 
               <div className="space-y-2">
-                <Label>Kind</Label>
+                <Label htmlFor="line-item-form-kind">Kind</Label>
                 <Select value={kind} onValueChange={(v) => setKind(v as LineItemKind)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="line-item-form-kind"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {KIND_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                   </SelectContent>

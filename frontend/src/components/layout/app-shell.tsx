@@ -34,6 +34,7 @@ import {
   Building2,
   Loader2,
   HelpCircle,
+  Receipt,
 } from 'lucide-react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -41,6 +42,7 @@ import { toast } from 'sonner';
 
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/auth-store';
+import { PLANS } from '@/lib/plans';
 import { useNotificationsSSE } from '@/hooks/use-notifications-sse';
 import {
   useCurrentRoute,
@@ -217,6 +219,7 @@ const mainNavItems: NavItem[] = [
   { label: 'Calendar',   path: '/calendar',  icon: CalendarDays },
   { label: 'Notes',      path: '/notes',     icon: NotebookPen },
   { label: 'Clients',    path: '/clients',   icon: Users },
+  { label: 'Invoices',   path: '/admin/invoices', icon: Receipt, adminOnly: true },
   { label: 'Tasks',      path: '/tasks',     icon: CheckSquare },
   { label: 'Documents',  path: '/documents', icon: FileText },
   { label: 'Reports',    path: '/reports',   icon: BarChart3 },
@@ -226,8 +229,8 @@ const adminNavItems: NavItem[] = [
   { label: 'Organisation', path: '/admin/settings',     icon: Building2,  adminOnly: true },
   { label: 'Team',         path: '/admin/team',         icon: UsersRound, adminOnly: true },
   { label: 'Integrations', path: '/admin/integrations', icon: Puzzle,     adminOnly: true },
-  { label: 'Billing',      path: '/admin/billing',      icon: CreditCard, adminOnly: true },
-  { label: 'Finance',      path: '/admin/finance',      icon: LineChart,  adminOnly: true, activePrefixes: ['/admin/invoices'] },
+  { label: 'Finance',      path: '/admin/finance',      icon: LineChart,  adminOnly: true },
+  { label: 'Subscription', path: '/admin/billing',      icon: CreditCard, adminOnly: true },
   { label: 'Audit Log',    path: '/admin/audit-log',    icon: History,    adminOnly: true },
 ];
 
@@ -408,8 +411,19 @@ function SidebarContent({
   const isPlatformAdmin =
     isAdmin && !!platformAdminOrgId && organisation?.id === platformAdminOrgId;
 
+  // On a one-seat plan there is nobody to manage or audit, so Team and
+  // Audit Log only add noise. They come back once the firm has more seats
+  // or already has more than one member.
+  const maxSeats = PLANS.find((plan) => plan.id === organisation?.plan)?.max_seats;
+  const isSingleSeat = maxSeats === 1 && (organisation?.member_count ?? 1) <= 1;
+  const visibleMainItems = mainNavItems.filter((item) => !item.adminOnly || isAdmin);
   const visibleAdminItems = isAdmin
-    ? [...adminNavItems, ...(isPlatformAdmin ? [platformAdminNavItem] : [])]
+    ? [
+        ...adminNavItems.filter(
+          (item) => !(isSingleSeat && (item.path === '/admin/team' || item.path === '/admin/audit-log'))
+        ),
+        ...(isPlatformAdmin ? [platformAdminNavItem] : []),
+      ]
     : [];
 
   const handleNavClick = useCallback(
@@ -457,7 +471,7 @@ function SidebarContent({
           )}
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
+              <Button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 shrink-0 text-muted-foreground hover:text-primary hover:bg-accent"
@@ -479,7 +493,7 @@ function SidebarContent({
           <div className={cn('space-y-1', collapsed && 'flex flex-col items-center')}>
             {/* Main nav */}
             <div className="space-y-1 w-full">
-              {mainNavItems.map((item) => (
+              {visibleMainItems.map((item) => (
                 <NavItemButton
                   key={item.path}
                   item={item}
@@ -620,7 +634,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
 
       {/* Search — full bar on sm+, icon-only on mobile */}
       <GlobalSearch />
-      <Button
+      <Button aria-label="Search"
         variant="ghost"
         size="icon"
         className="sm:hidden h-8 w-8 text-slate-500 hover:text-emerald-600 shrink-0"

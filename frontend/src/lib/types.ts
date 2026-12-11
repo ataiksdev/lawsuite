@@ -314,6 +314,8 @@ export interface UserResponse {
   phone?: string;
   role: UserRole;
   avatar_url?: string;
+  /** Form of address used in greetings (Barrister, Mr, Dr, SAN...). */
+  title?: string;
   is_active: boolean;
   created_at: string;
 }
@@ -357,6 +359,10 @@ export interface OrgResponse {
   plan: SubscriptionPlan;
   member_count?: number;
   matter_count?: number;
+  /** IANA zone for court dates and reminders; Africa/Lagos when unset. */
+  timezone?: string;
+  /** Pattern for new matter references, e.g. LM/{YYYY}/{NNN}. */
+  matter_ref_pattern?: string;
   created_at: string;
 }
 

@@ -167,9 +167,9 @@ export function TaskFormDialog({
           {/* Priority & Assignee row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Priority</Label>
+              <Label htmlFor="task-form-priority">Priority</Label>
               <Select value={priority} onValueChange={setPriority}>
-                <SelectTrigger className="h-10">
+                <SelectTrigger id="task-form-priority" className="h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -180,9 +180,9 @@ export function TaskFormDialog({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Assigned To</Label>
+              <Label htmlFor="task-form-assigned-to">Assigned To</Label>
               <Select value={assignedTo} onValueChange={setAssignedTo}>
-                <SelectTrigger className="h-10">
+                <SelectTrigger id="task-form-assigned-to" className="h-10">
                   <SelectValue placeholder="Unassigned" />
                 </SelectTrigger>
                 <SelectContent>

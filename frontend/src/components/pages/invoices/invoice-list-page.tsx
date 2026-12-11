@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 import { NewInvoiceDialog } from './components/new-invoice-dialog';
 import { InvoiceStatusBadge } from './components/invoice-status-badge';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 type StatusFilter = 'all' | InvoiceStatus;
 
@@ -188,7 +189,7 @@ export function InvoiceListPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -205,11 +206,7 @@ export function InvoiceListPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-dashed">
-          <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading invoices...
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={6} label="Loading invoices" />
       ) : loadError ? (
         <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : filteredInvoices.length === 0 ? (
@@ -271,7 +268,7 @@ export function InvoiceListPage() {
                       <TableCell className="text-slate-500">{invoice.issue_date}</TableCell>
                       <TableCell>
                         {invoice.status === 'draft' && invoice.line_items.length === 0 && (
-                          <Button
+                          <Button aria-label="Delete draft invoice"
                             size="icon" variant="ghost" className="h-7 w-7 text-red-500 hover:text-red-600"
                             disabled={deletingId === invoice.id}
                             onClick={(e) => { e.stopPropagation(); void handleDeleteEmpty(invoice.id); }}

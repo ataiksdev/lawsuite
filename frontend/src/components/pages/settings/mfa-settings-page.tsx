@@ -217,7 +217,7 @@ function MfaSetupFlow({ onComplete }: { onComplete: () => void }) {
               <code className="rounded bg-slate-100 dark:bg-slate-800 px-2 py-1 text-xs font-mono text-slate-800 dark:text-slate-200 break-all">
                 {setupData?.secret}
               </code>
-              <button
+              <button aria-label="Copy secret key"
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(setupData?.secret ?? '');

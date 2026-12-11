@@ -33,3 +33,15 @@ export async function markAllNotificationsRead(): Promise<{ marked_read: number 
 export async function deleteNotification(id: string): Promise<void> {
   return apiClient.delete<void>(`/notifications/${id}`);
 }
+
+export interface StreamTicket {
+  ticket: string;
+  expires_in: number;
+}
+
+/** Mints a short-lived, single-use ticket for the SSE stream — call this
+ * immediately before every connection attempt (EventSource can't send an
+ * Authorization header, and the ticket is consumed on connect). */
+export async function getStreamTicket(): Promise<StreamTicket> {
+  return apiClient.post<StreamTicket>('/notifications/stream-ticket');
+}

@@ -8,6 +8,7 @@ no Invoice.matter_id column. "Which matters does this invoice cover" is
 derived from the distinct, non-null InvoiceLineItem.matter_id values —
 see _distinct_matter_ids below.
 """
+
 import os
 import uuid
 from datetime import date, datetime, timedelta, timezone
@@ -15,7 +16,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from fastapi import HTTPException, status
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import Numeric, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,13 +62,209 @@ def _format_kobo(kobo: int, currency: str = "NGN") -> str:
     return f"{currency} {kobo / 100:,.2f}"
 
 
+# ── Invoice PDF helpers ─────────────────────────────────────────────────
+
+DEFAULT_ACCENT = "#1f3a5f"  # deep navy, used when the firm sets no brand colour
+
+_STATUS_LABELS = {
+    InvoiceStatus.draft: ("DRAFT", "#8a9099"),
+    InvoiceStatus.sent: ("ISSUED", "#2f6fb0"),
+    InvoiceStatus.part_paid: ("PART PAID", "#b7791f"),
+    InvoiceStatus.paid: ("PAID", "#2f855a"),
+    InvoiceStatus.overdue: ("OVERDUE", "#c53030"),
+    InvoiceStatus.void: ("VOID", "#5f6670"),
+    InvoiceStatus.written_off: ("WRITTEN OFF", "#5f6670"),
+}
+
+# Image slots on the invoice, in points (A4 is 595pt wide).
+_LOGO_MAX_W = 170
+_LOGO_MAX_H = 64
+_LETTERHEAD_W = 595
+_LETTERHEAD_MAX_H = 190
+_LOGO_MAX_BYTES = 5 * 1024 * 1024  # matches the logo upload limit
+
+
+def _mix(hex_color: str, other: str, weight: float) -> str:
+    """Blend hex_color toward other by weight (0..1)."""
+    a = [int(hex_color[i : i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * weight):02x}" for x, y in zip(a, b))
+
+
+def _accent_palette(brand_color: str | None) -> dict[str, str]:
+    base = brand_color if brand_color and len(brand_color) == 7 and brand_color.startswith("#") else DEFAULT_ACCENT
+    try:
+        _mix(base, "#ffffff", 0)
+    except ValueError:
+        base = DEFAULT_ACCENT
+    # Very light accents (e.g. yellow) would make white header text unreadable.
+    r, g, b = (int(base[i : i + 2], 16) for i in (1, 3, 5))
+    if 0.299 * r + 0.587 * g + 0.114 * b > 170:
+        base = _mix(base, "#000000", 0.45)
+    return {
+        "base": base,
+        "tint": _mix(base, "#ffffff", 0.93),
+        "soft": _mix(base, "#ffffff", 0.84),
+        "line": _mix(base, "#ffffff", 0.6),
+    }
+
+
+def _money(kobo: int, currency: str = "NGN") -> str:
+    # The invoice embeds Carlito, which has the Naira glyph, so NGN prints as ₦.
+    if currency == "NGN":
+        sign = "-" if kobo < 0 else ""
+        return f"{sign}\u20a6{abs(kobo) / 100:,.2f}"
+    return _format_kobo(kobo, currency)
+
+
+def _fmt_date(value: date | datetime | None) -> str | None:
+    if value is None:
+        return None
+    return f"{value.day} {value.strftime('%b %Y')}"
+
+
+def _fmt_rate(rate: Decimal) -> str:
+    return f"{(rate * 100).normalize():f}%"
+
+
+def _fmt_qty(quantity) -> str:
+    q = Decimal(str(quantity))
+    return f"{q:,.0f}" if q == q.to_integral_value() else f"{q.normalize():f}"
+
+
+async def _load_image(url: str | None, max_w: float, max_h: float) -> dict | None:
+    """Fetch a firm branding image (logo or letterhead) and size it to fit
+    max_w x max_h points, keeping its aspect ratio. Embedded as a data URI so
+    xhtml2pdf never fetches remotely. Any failure returns None and the
+    invoice falls back to its text header."""
+    if not url or not url.startswith("https://"):
+        return None
+    try:
+        import base64
+
+        import httpx
+        from PIL import Image
+
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as http:
+            resp = await http.get(url)
+        if resp.status_code != 200 or len(resp.content) > _LOGO_MAX_BYTES:
+            return None
+        with Image.open(BytesIO(resp.content)) as img:
+            w, h = img.size
+            fmt = (img.format or "PNG").lower()
+        if fmt not in ("png", "jpeg", "gif") or not w or not h:
+            return None
+        scale = min(max_w / w, max_h / h)
+        return {
+            "src": f"data:image/{fmt};base64,{base64.b64encode(resp.content).decode()}",
+            "width": max(1, round(w * scale)),
+            "height": max(1, round(h * scale)),
+        }
+    except Exception:  # noqa: BLE001 — a broken logo must never break the invoice
+        return None
+
+
+def build_invoice_html(
+    jinja_env: Environment,
+    invoice: Invoice,
+    organisation: Organisation,
+    client: Client,
+    matters: list[Matter],
+    logo: dict | None = None,
+    letterhead: dict | None = None,
+) -> str:
+    """Render the invoice template to HTML. Pure (no DB/network) so the
+    layout can be previewed and tested with plain objects."""
+    currency = invoice.currency
+    multi_matter = len(matters) > 1
+    matter_by_id = {m.id: m for m in matters}
+
+    kind_labels = {
+        LineItemKind.professional_fee: None,
+        LineItemKind.disbursement: "Disbursement",
+        LineItemKind.expense: "Expense",
+    }
+    line_items = []
+    for item in invoice.line_items:
+        sub_parts = []
+        label = kind_labels.get(item.kind)
+        if label:
+            sub_parts.append(label)
+        if multi_matter and item.matter_id in matter_by_id:
+            sub_parts.append(matter_by_id[item.matter_id].title)
+        line_items.append(
+            {
+                "description": item.description,
+                "sub": "  ·  ".join(sub_parts) or None,
+                "quantity_display": _fmt_qty(item.quantity),
+                "unit_amount_display": _money(item.unit_amount_kobo, currency),
+                "amount_display": _money(item.amount_kobo, currency),
+            }
+        )
+
+    balance_due_kobo = invoice.net_payable_kobo - invoice.amount_paid_kobo
+    totals = {
+        "subtotal_display": _money(invoice.subtotal_kobo, currency),
+        "disbursements_display": _money(invoice.disbursements_kobo, currency),
+        "vat_display": _money(invoice.vat_kobo, currency),
+        "total_display": _money(invoice.total_kobo, currency),
+        "wht_display": _money(invoice.wht_kobo, currency),
+        "net_payable_display": _money(invoice.net_payable_kobo, currency),
+        "amount_paid_display": _money(invoice.amount_paid_kobo, currency),
+        "balance_due_display": _money(balance_due_kobo, currency),
+        "has_disbursements": invoice.disbursements_kobo != 0,
+        "has_wht": invoice.wht_kobo != 0,
+        "has_payments": invoice.amount_paid_kobo != 0,
+    }
+
+    status_label, status_color = _STATUS_LABELS.get(invoice.status, (invoice.status.value.upper(), "#8a9099"))
+
+    payment = None
+    if organisation.bank_account_number or organisation.bank_name:
+        payment = {
+            "bank_name": organisation.bank_name,
+            "account_name": organisation.bank_account_name or organisation.name,
+            "account_number": organisation.bank_account_number,
+        }
+
+    template = jinja_env.get_template("invoice.html")
+    return template.render(
+        organisation=organisation,
+        client=client,
+        client_address=client.billing_address or client.address,
+        invoice={
+            "number": invoice.number,
+            "status_label": status_label,
+            "issue_date_display": _fmt_date(invoice.issue_date),
+            "due_date_display": _fmt_date(invoice.due_date),
+            "currency": currency,
+            "vat_enabled": invoice.vat_enabled,
+            "wht_enabled": invoice.wht_enabled,
+            "notes": invoice.notes,
+            "is_bill_of_charges": invoice.is_bill_of_charges,
+            "served_at_display": _fmt_date(invoice.served_at),
+        },
+        status_color=status_color,
+        matters=[{"title": m.title, "reference": m.reference_no} for m in matters],
+        line_items=line_items,
+        totals=totals,
+        rates={"vat": _fmt_rate(tax_engine.VAT_RATE), "wht": _fmt_rate(tax_engine.WHT_RATE_PROFESSIONAL_FEES)},
+        payment=payment,
+        terms=organisation.invoice_terms,
+        accent=_accent_palette(organisation.brand_color),
+        logo=logo,
+        letterhead=letterhead,
+    )
+
+
 class InvoiceService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.activity = ActivityService(db)
         self.audit = AuditLogService(db)
-        template_dir = os.path.join(os.path.dirname(__file__), "..", "templates")
-        self.jinja_env = Environment(loader=FileSystemLoader(template_dir))
+        template_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "templates"))
+        self.template_dir = template_dir
+        self.jinja_env = Environment(loader=FileSystemLoader(template_dir), autoescape=select_autoescape(["html"]))
 
     # ── Helpers ───────────────────────────────────────────────────────────
 
@@ -83,21 +280,25 @@ class InvoiceService:
         return invoice
 
     async def _validate_client(self, client_id: uuid.UUID, org_id: uuid.UUID) -> Client:
-        result = await self.db.execute(
-            select(Client).where(Client.id == client_id, Client.organisation_id == org_id)
-        )
+        result = await self.db.execute(select(Client).where(Client.id == client_id, Client.organisation_id == org_id))
         client = result.scalar_one_or_none()
         if not client:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Client not found")
         return client
 
-    async def _validate_matter(self, matter_id: uuid.UUID, org_id: uuid.UUID) -> Matter:
-        result = await self.db.execute(
-            select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id)
-        )
+    async def _validate_matter(
+        self, matter_id: uuid.UUID, org_id: uuid.UUID, client_id: uuid.UUID | None = None
+    ) -> Matter:
+        result = await self.db.execute(select(Matter).where(Matter.id == matter_id, Matter.organisation_id == org_id))
         matter = result.scalar_one_or_none()
         if not matter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Matter not found")
+        # An invoice bills one client, so every matter on it must be that client's.
+        if client_id is not None and matter.client_id != client_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Matter belongs to a different client than this invoice",
+            )
         return matter
 
     async def _validate_fee_arrangement(
@@ -148,16 +349,14 @@ class InvoiceService:
         invoice.subtotal_kobo = totals.subtotal_kobo
         invoice.disbursements_kobo = totals.disbursements_kobo
 
-        invoice.vat_kobo = vat_override if vat_override is not None else (
-            totals.vat_kobo if invoice.vat_enabled else 0
-        )
+        invoice.vat_kobo = vat_override if vat_override is not None else (totals.vat_kobo if invoice.vat_enabled else 0)
         invoice.wht_kobo = wht_override if wht_override is not None else totals.wht_kobo
 
         invoice.total_kobo = invoice.subtotal_kobo + invoice.disbursements_kobo + invoice.vat_kobo
         invoice.net_payable_kobo = invoice.total_kobo - invoice.wht_kobo
 
     async def _build_line_item(
-        self, org_id: uuid.UUID, invoice_id: uuid.UUID, data: InvoiceLineItemCreate
+        self, org_id: uuid.UUID, invoice_id: uuid.UUID, data: InvoiceLineItemCreate, client_id: uuid.UUID
     ) -> InvoiceLineItem:
         matter_id = data.matter_id
         fee_arrangement_id = data.fee_arrangement_id
@@ -192,7 +391,7 @@ class InvoiceService:
             is_wht_applicable = False
 
         if matter_id is not None:
-            await self._validate_matter(matter_id, org_id)
+            await self._validate_matter(matter_id, org_id, client_id)
         if fee_arrangement_id is not None:
             await self._validate_fee_arrangement(fee_arrangement_id, matter_id, org_id)
 
@@ -247,6 +446,9 @@ class InvoiceService:
 
         client = await self._validate_client(data.client_id, org_id)
         issue_date = data.issue_date or date.today()
+        # Default to net-30 when omitted so the overdue sweep (below) can
+        # ever flag this invoice — it explicitly skips NULL due dates.
+        due_date = data.due_date or (issue_date + timedelta(days=30))
 
         wht_enabled = data.wht_enabled
         if wht_enabled is None:
@@ -261,7 +463,7 @@ class InvoiceService:
             number=None,
             status=InvoiceStatus.draft,
             issue_date=issue_date,
-            due_date=data.due_date,
+            due_date=due_date,
             currency=data.currency,
             vat_enabled=data.vat_enabled,
             wht_enabled=wht_enabled,
@@ -274,7 +476,7 @@ class InvoiceService:
         await self.db.flush()
 
         for line_item_data in data.line_items:
-            await self._build_line_item(org_id, invoice.id, line_item_data)
+            await self._build_line_item(org_id, invoice.id, line_item_data, data.client_id)
 
         await self.db.flush()
         await self.db.refresh(invoice, attribute_names=["line_items"])
@@ -309,9 +511,7 @@ class InvoiceService:
             query = query.where(Invoice.status == invoice_status)
         if matter_id is not None:
             query = query.where(
-                Invoice.id.in_(
-                    select(InvoiceLineItem.invoice_id).where(InvoiceLineItem.matter_id == matter_id)
-                )
+                Invoice.id.in_(select(InvoiceLineItem.invoice_id).where(InvoiceLineItem.matter_id == matter_id))
             )
 
         count_query = select(func.count()).select_from(query.subquery())
@@ -352,9 +552,7 @@ class InvoiceService:
         balance_expr = Invoice.net_payable_kobo - Invoice.amount_paid_kobo
 
         status_rows = await self.db.execute(
-            select(Invoice.status, func.count())
-            .where(Invoice.organisation_id == org_id)
-            .group_by(Invoice.status)
+            select(Invoice.status, func.count()).where(Invoice.organisation_id == org_id).group_by(Invoice.status)
         )
         status_counts = {row[0].value: row[1] for row in status_rows.all()}
 
@@ -393,8 +591,8 @@ class InvoiceService:
         ).scalar_one()
 
         fees_period_start = self._period_start(fees_period)
-        professional_fees_expected_kobo, professional_fees_received_kobo = (
-            await self._get_professional_fee_income(org_id, fees_period_start)
+        professional_fees_expected_kobo, professional_fees_received_kobo = await self._get_professional_fee_income(
+            org_id, fees_period_start
         )
 
         attention_rows = await self.db.execute(
@@ -422,9 +620,7 @@ class InvoiceService:
             "attention_items": list(attention_rows.scalars().all()),
         }
 
-    async def _get_professional_fee_income(
-        self, org_id: uuid.UUID, period_start: datetime
-    ) -> tuple[int, int]:
+    async def _get_professional_fee_income(self, org_id: uuid.UUID, period_start: datetime) -> tuple[int, int]:
         """Professional-fee-only income since `period_start`: (expected, received).
 
         "Expected" is the professional_fee portion of everything billed
@@ -463,9 +659,7 @@ class InvoiceService:
         # collected against (see balance_expr above) — using it here means a
         # fully-paid, 100%-fee invoice resolves to received == fee_subtotal
         # exactly, regardless of that invoice's VAT/WHT specifics.
-        fee_share_expr = cast(fee_subtotal_subq.c.fee_subtotal_kobo, Numeric) / func.nullif(
-            Invoice.net_payable_kobo, 0
-        )
+        fee_share_expr = cast(fee_subtotal_subq.c.fee_subtotal_kobo, Numeric) / func.nullif(Invoice.net_payable_kobo, 0)
         received_raw = (
             await self.db.execute(
                 select(func.coalesce(func.sum(Payment.amount_kobo * fee_share_expr), 0))
@@ -484,16 +678,14 @@ class InvoiceService:
 
     # ── Line items ────────────────────────────────────────────────────────
 
-    async def add_line_item(
-        self, invoice_id: uuid.UUID, org_id: uuid.UUID, data: InvoiceLineItemCreate
-    ) -> Invoice:
+    async def add_line_item(self, invoice_id: uuid.UUID, org_id: uuid.UUID, data: InvoiceLineItemCreate) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
         if invoice.status != InvoiceStatus.draft:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Cannot add line items to an invoice that is not a draft",
             )
-        await self._build_line_item(org_id, invoice.id, data)
+        await self._build_line_item(org_id, invoice.id, data, invoice.client_id)
         await self.db.flush()
         await self.db.refresh(invoice, attribute_names=["line_items"])
         self._recompute_totals(invoice)
@@ -520,7 +712,7 @@ class InvoiceService:
 
         update_data = data.model_dump(exclude_unset=True)
         if "matter_id" in update_data and update_data["matter_id"] is not None:
-            await self._validate_matter(update_data["matter_id"], org_id)
+            await self._validate_matter(update_data["matter_id"], org_id, invoice.client_id)
         if "fee_arrangement_id" in update_data and update_data["fee_arrangement_id"] is not None:
             effective_matter_id = update_data.get("matter_id", line_item.matter_id)
             await self._validate_fee_arrangement(update_data["fee_arrangement_id"], effective_matter_id, org_id)
@@ -608,7 +800,9 @@ class InvoiceService:
         year = datetime.now(timezone.utc).year
         count = (
             await self.db.execute(
-                select(func.count()).select_from(Invoice).where(
+                select(func.count())
+                .select_from(Invoice)
+                .where(
                     Invoice.organisation_id == org_id,
                     Invoice.number.like(f"INV-{year}-%"),
                 )
@@ -636,9 +830,15 @@ class InvoiceService:
         self, invoice_id: uuid.UUID, org_id: uuid.UUID, actor_id: uuid.UUID, reason: str | None
     ) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
-        if invoice.status not in (InvoiceStatus.draft, InvoiceStatus.sent, InvoiceStatus.part_paid, InvoiceStatus.overdue):
+        if invoice.status not in (
+            InvoiceStatus.draft,
+            InvoiceStatus.sent,
+            InvoiceStatus.part_paid,
+            InvoiceStatus.overdue,
+        ):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invoice cannot be voided from its current status"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invoice cannot be voided from its current status",
             )
         if invoice.amount_paid_kobo > 0:
             raise HTTPException(
@@ -694,9 +894,7 @@ class InvoiceService:
 
     # ── Mark served (Bill of Charges) ─────────────────────────────────────
 
-    async def mark_served(
-        self, invoice_id: uuid.UUID, org_id: uuid.UUID, served_at: datetime | None
-    ) -> Invoice:
+    async def mark_served(self, invoice_id: uuid.UUID, org_id: uuid.UUID, served_at: datetime | None) -> Invoice:
         invoice = await self._get_invoice(invoice_id, org_id)
         if not invoice.is_bill_of_charges:
             raise HTTPException(
@@ -742,60 +940,29 @@ class InvoiceService:
         client = client_result.scalar_one()
 
         matter_ids = _distinct_matter_ids(invoice)
-        matter_titles: list[str] = []
         matters_by_id: dict[uuid.UUID, Matter] = {}
         if matter_ids:
             matters_result = await self.db.execute(select(Matter).where(Matter.id.in_(matter_ids)))
             for matter in matters_result.scalars().all():
                 matters_by_id[matter.id] = matter
-                matter_titles.append(matter.title)
 
-        line_items = [
-            {
-                "description": item.description,
-                "matter_title": matters_by_id[item.matter_id].title if item.matter_id in matters_by_id else None,
-                "quantity": item.quantity,
-                "unit_amount_display": _format_kobo(item.unit_amount_kobo, invoice.currency),
-                "amount_display": _format_kobo(item.amount_kobo, invoice.currency),
-            }
-            for item in invoice.line_items
-        ]
-
-        balance_due_kobo = invoice.net_payable_kobo - invoice.amount_paid_kobo
-        totals = {
-            "subtotal_display": _format_kobo(invoice.subtotal_kobo, invoice.currency),
-            "disbursements_display": _format_kobo(invoice.disbursements_kobo, invoice.currency),
-            "vat_display": _format_kobo(invoice.vat_kobo, invoice.currency),
-            "total_display": _format_kobo(invoice.total_kobo, invoice.currency),
-            "wht_display": _format_kobo(invoice.wht_kobo, invoice.currency),
-            "net_payable_display": _format_kobo(invoice.net_payable_kobo, invoice.currency),
-            "amount_paid_display": _format_kobo(invoice.amount_paid_kobo, invoice.currency),
-            "balance_due_display": _format_kobo(balance_due_kobo, invoice.currency),
-        }
-
-        template = self.jinja_env.get_template("invoice.html")
-        html = template.render(
-            organisation=organisation,
-            client=client,
-            invoice={
-                "number": invoice.number,
-                "status": invoice.status.value,
-                "issue_date": invoice.issue_date,
-                "due_date": invoice.due_date,
-                "currency": invoice.currency,
-                "vat_enabled": invoice.vat_enabled,
-                "wht_enabled": invoice.wht_enabled,
-                "notes": invoice.notes,
-                "is_bill_of_charges": invoice.is_bill_of_charges,
-                "served_at": invoice.served_at,
-            },
-            matter_titles=matter_titles,
-            line_items=line_items,
-            totals=totals,
+        logo = await _load_image(organisation.logo_url, _LOGO_MAX_W, _LOGO_MAX_H)
+        letterhead = await _load_image(organisation.letterhead_url, _LETTERHEAD_W, _LETTERHEAD_MAX_H)
+        html = build_invoice_html(
+            self.jinja_env,
+            invoice,
+            organisation,
+            client,
+            [matters_by_id[m] for m in matter_ids if m in matters_by_id],
+            logo,
+            letterhead,
         )
 
         buffer = BytesIO()
-        result = pisa.CreatePDF(html, dest=buffer)
+        # path= lets the template's @font-face rules load app/templates/fonts/.
+        result = pisa.CreatePDF(html, dest=buffer, path=os.path.join(self.template_dir, "invoice.html"))
         if result.err:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to render invoice PDF")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to render invoice PDF"
+            )
         return buffer.getvalue()

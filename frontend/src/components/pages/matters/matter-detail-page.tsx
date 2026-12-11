@@ -36,6 +36,8 @@ import {
   type BackendMatterType,
 } from '@/lib/api/matters';
 import { listMembers, type MemberSummary } from '@/lib/api/members';
+import { getGoogleIntegrationStatus } from '@/lib/api/integrations';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   listMatterTasks,
   updateTask,
@@ -710,9 +712,26 @@ function GenerateTemplateDialog({
               Loading templates...
             </div>
           ) : error ? (
-            <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20 dark:text-red-300">
-              {error}
-            </div>
+            error.toLowerCase().includes('google workspace is not connected') ? (
+              <div className="rounded-lg border border-dashed border-slate-300 p-4 text-center dark:border-slate-700">
+                <p className="mb-3 text-sm text-slate-600 dark:text-slate-400">
+                  This matter needs Google Workspace connected to generate documents from templates.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { onOpenChange(false); navigate('/admin/integrations'); }}
+                >
+                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                  Connect Google Workspace
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/20 dark:text-red-300">
+                {error}
+              </div>
+            )
           ) : (
             <>
               <div className="space-y-2">
@@ -950,6 +969,18 @@ export function MatterDetailPage() {
   const [selectedDocumentForVersion, setSelectedDocumentForVersion] = useState<BackendDocument | null>(null);
   const [isDeletingDocument, setIsDeletingDocument] = useState(false);
   const [updatingDocumentId, setUpdatingDocumentId] = useState<string | null>(null);
+  // null = still checking. Drives whether Browse Drive / From Template are
+  // usable — checked proactively so the user sees a disabled state instead
+  // of opening a dialog only to have it fail.
+  const [googleConnected, setGoogleConnected] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getGoogleIntegrationStatus()
+      .then((status) => { if (!cancelled) setGoogleConnected(status.connected); })
+      .catch(() => { if (!cancelled) setGoogleConnected(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!matterId) {
@@ -1011,12 +1042,13 @@ export function MatterDetailPage() {
     };
   }, [matterId]);
 
+  const assignedTo = matter?.assigned_to;
   const assigneeName = useMemo(() => {
-    if (!matter?.assigned_to) {
+    if (!assignedTo) {
       return 'Unassigned';
     }
-    return members.find((member) => member.id === matter.assigned_to)?.full_name || 'Assigned';
-  }, [matter?.assigned_to, members]);
+    return members.find((member) => member.id === assignedTo)?.full_name || 'Assigned';
+  }, [assignedTo, members]);
 
   const upsertDocument = (document: BackendDocument) => {
     setDocuments((current) => {
@@ -1367,6 +1399,10 @@ export function MatterDetailPage() {
               {/* ── Toolbar ── */}
               <div className="flex flex-wrap gap-2">
                 {/* On mobile: collapse secondary actions into a dropdown */}
+                {/* Linking an existing Drive folder needs full Drive access, which
+                    Lawmate no longer asks for (drive.file only): new matters get a
+                    folder Lawmate creates. Already-linked matters keep Manage Folder. */}
+                {matter.drive_folder_id && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1381,6 +1417,7 @@ export function MatterDetailPage() {
                   <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
                   {matter.drive_folder_id ? 'Manage Folder' : 'Link Drive Folder'}
                 </Button>
+                )}
                 {!matter.drive_folder_id && (
                   <Button
                     variant="outline"
@@ -1410,14 +1447,50 @@ export function MatterDetailPage() {
                   </Button>
                 )}
                 {/* Secondary actions: hidden on mobile, visible sm+ */}
-                <Button variant="outline" size="sm" className="hidden sm:flex h-8 text-xs" onClick={() => setIsDriveFilesDialogOpen(true)}>
-                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                  Browse Drive
-                </Button>
-                <Button variant="outline" size="sm" className="hidden sm:flex h-8 text-xs" onClick={() => setIsGenerateDialogOpen(true)}>
-                  <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-                  From Template
-                </Button>
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="hidden sm:inline-flex">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          disabled={googleConnected === false}
+                          onClick={() => setIsDriveFilesDialogOpen(true)}
+                        >
+                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                          Browse Drive
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {googleConnected === false && (
+                      <TooltipContent className="text-xs">
+                        Connect Google Workspace in Admin → Integrations to use this
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="hidden sm:inline-flex">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs"
+                          disabled={googleConnected === false}
+                          onClick={() => setIsGenerateDialogOpen(true)}
+                        >
+                          <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+                          From Template
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {googleConnected === false && (
+                      <TooltipContent className="text-xs">
+                        Connect Google Workspace in Admin → Integrations to use this
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                </TooltipProvider>
                 <Button variant="outline" size="sm" className="hidden sm:flex h-8 text-xs" onClick={() => setIsLinkDialogOpen(true)}>
                   <Plus className="mr-1.5 h-3.5 w-3.5" />
                   Link by ID
@@ -1438,10 +1511,10 @@ export function MatterDetailPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44">
-                    <DropdownMenuItem onClick={() => setIsDriveFilesDialogOpen(true)}>
+                    <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsDriveFilesDialogOpen(true)}>
                       <ExternalLink className="mr-2 h-4 w-4" /> Browse Drive
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setIsGenerateDialogOpen(true)}>
+                    <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsGenerateDialogOpen(true)}>
                       <Wand2 className="mr-2 h-4 w-4" /> From Template
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setIsLinkDialogOpen(true)}>

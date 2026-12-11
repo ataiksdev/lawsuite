@@ -1,0 +1,51 @@
+name: Staging billing E2E
+
+# Exercises the deployed staging site (Paystack TEST mode): sign-up, a test
+# subscription payment, and cancel. Uses throwaway accounts; no secrets needed.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [staging]
+  push:
+    branches: [staging]
+
+concurrency:
+  group: staging-e2e
+  cancel-in-progress: false
+
+jobs:
+  staging-billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STAGING_WEB_URL: https://lawmate-staging-web.onrender.com
+      STAGING_API_URL: https://lawmate-staging-api.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install test tools
+        run: pip install "pytest>=8" "pytest-playwright>=0.5" && python -m playwright install --with-deps chromium
+
+      - name: Wake staging (free Render services sleep)
+        run: |
+          for i in $(seq 1 30); do
+            api=$(curl -s -o /dev/null -w "%{http_code}" "$STAGING_API_URL/health" || true)
+            web=$(curl -s -o /dev/null -w "%{http_code}" "$STAGING_WEB_URL/" || true)
+            echo "api=$api web=$web"
+            [ "$api" = "200" ] && [ "$web" = "200" ] && exit 0
+            sleep 10
+          done
+          exit 1
+
+      - name: Run staging billing tests
+        run: python -m pytest e2e_staging -p no:cacheprovider -v -rP --browser chromium --tracing retain-on-failure --output test-results
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: staging-e2e-traces
+          path: test-results/

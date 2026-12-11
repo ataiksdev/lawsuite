@@ -28,6 +28,7 @@ class BillingTransaction(Base):
 
     paystack_reference: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     plan: Mapped[str] = mapped_column(String(50), nullable=False)
+    billing_interval: Mapped[str | None] = mapped_column(String(20))
     amount_kobo: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(50), nullable=False)
 

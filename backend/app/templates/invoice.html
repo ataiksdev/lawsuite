@@ -3,163 +3,198 @@
 <head>
 <meta charset="utf-8">
 <style>
-  /* xhtml2pdf (reportlab-based) has limited CSS support — no CSS variables,
-     no @import web fonts, no flexbox/grid, no color-mix(). Plain hex
-     colors, table-based layout, and standard fonts only. */
-  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #201e1d; }
-  h1 { font-size: 20pt; margin: 0 0 4px; color: #201e1d; }
-  .muted { color: #605d5d; }
-  .header-table { width: 100%; margin-bottom: 24px; }
-  .header-table td { vertical-align: top; }
-  .status-badge {
-    display: inline-block; padding: 3px 10px; border-radius: 3px;
-    font-size: 9pt; font-weight: bold; color: #ffffff; background-color: #7d7979;
+  /* Fonts are vendored in app/templates/fonts (OFL / Apache-2.0, see the
+     LICENSE files there). Carlito has the Naira sign, which the built-in
+     Helvetica lacks. xhtml2pdf supports only part of CSS: no flexbox/grid,
+     no border-radius, no CSS variables, so layout is tables. */
+  @font-face { font-family: Carlito; src: url("fonts/Carlito-Regular.ttf"); }
+  @font-face { font-family: Carlito; src: url("fonts/Carlito-Bold.ttf"); font-weight: bold; }
+  @font-face { font-family: Caladea; src: url("fonts/Caladea-Regular.ttf"); }
+  @font-face { font-family: Mono; src: url("fonts/JetBrainsMono-Regular.ttf"); }
+  @font-face { font-family: Mono; src: url("fonts/JetBrainsMono-Bold.ttf"); font-weight: bold; }
+  @page {
+    size: a4 portrait; margin: 0;
+    @frame content { left: 0; top: 0; width: 595pt; height: 768pt; }
+    @frame footer { -pdf-frame-content: footer_content; left: 0; top: 768pt; width: 595pt; height: 74pt; }
   }
-  table.items { width: 100%; border-collapse: collapse; margin-top: 16px; }
-  table.items th {
-    text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.5px;
-    color: #605d5d; border-bottom: 1px solid #bab6b6; padding: 6px 4px;
-  }
-  table.items td { padding: 6px 4px; border-bottom: 1px solid #eae7e7; font-size: 9.5pt; }
-  td.amount, th.amount { text-align: right; }
-  table.totals { width: 260px; margin-top: 16px; margin-left: auto; }
-  table.totals td { padding: 3px 4px; font-size: 9.5pt; }
-  table.totals td.label { color: #605d5d; }
-  table.totals td.amount { text-align: right; }
-  table.totals tr.grand-total td { border-top: 1px solid #201e1d; font-weight: bold; font-size: 11pt; padding-top: 6px; }
-  .section-title { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.5px; color: #605d5d; margin: 0 0 4px; }
-  .footer-notes { margin-top: 24px; font-size: 9pt; color: #605d5d; }
+  body { font-family: Carlito; font-size: 9.5pt; color: #3a3a3a; line-height: 1.3; }
+  p { margin: 0; }
+  td { vertical-align: top; padding: 0; }
+  .band { background-color: {{ accent.tint }}; }
+  .title { font-family: Caladea; font-size: 46pt; color: #4a4a4a; letter-spacing: 3pt; }
+  .lbl { font-size: 7.5pt; font-weight: bold; letter-spacing: 0.8pt; color: #6b6b6b; padding-bottom: 3pt; }
+  .name { font-size: 10.5pt; font-weight: bold; color: #222222; padding-bottom: 1pt; }
+  .soft { color: #6b6b6b; font-size: 8.5pt; }
+  table.items td { padding: 6pt 10pt 6pt 10pt; font-size: 9.5pt; }
+  table.items tr.head td { background-color: {{ accent.soft }}; font-weight: bold; font-size: 8pt; letter-spacing: 0.8pt; color: #222222; }
+  table.items tr.total td { background-color: {{ accent.soft }}; font-weight: bold; color: #222222; font-size: 10.5pt; }
+  table.items td.r { text-align: right; }
+  table.items td.c { text-align: center; }
+  table.items tr.sub td { padding-top: 2pt; padding-bottom: 2pt; font-size: 9pt; color: #6b6b6b; }
+  .line { border-bottom: 0.6pt solid #9a9a9a; height: 16pt; }
+  .mono { font-family: Mono; font-size: 8.5pt; color: #222222; }
+  .klbl { font-size: 8pt; font-weight: bold; color: #222222; }
+  .wordmark { font-family: Caladea; font-size: 21pt; color: {{ accent.base }}; text-align: right; }
+  .pay { background-color: {{ accent.tint }}; border: 0.8pt solid {{ accent.line }}; border-left: 3pt solid {{ accent.base }}; padding: 10pt 12pt 10pt 12pt; }
+  table.kv td { font-size: 9pt; padding: 1.5pt 0 1.5pt 0; }
+  table.kv td.k { color: #6b6b6b; width: 78pt; }
+  table.kv td.v { color: #222222; font-weight: bold; }
+  .thanks { font-family: Caladea; font-size: 22pt; color: #333333; text-align: center; }
 </style>
 </head>
 <body>
 
-  <table class="header-table">
-    <tr>
-      <td style="width: 55%;">
-        {% if organisation.logo_url %}
-        <table style="margin-bottom: 6px;">
-          <tr>
-            <td style="width: 48px; vertical-align: middle;">
-              <img src="{{ organisation.logo_url }}" style="max-width: 44px; max-height: 44px;" />
-            </td>
-            <td style="vertical-align: middle;">
-              <h1 style="margin: 0;">{{ organisation.name }}</h1>
-            </td>
-          </tr>
-        </table>
-        {% else %}
-        <h1>{{ organisation.name }}</h1>
+<!-- Header: the firm's letterhead image if set, else the INVOICE band -->
+{% if letterhead %}
+<table style="width: 100%;"><tr><td style="text-align: center; padding: 0;">
+  <img src="{{ letterhead.src }}" width="{{ letterhead.width }}" height="{{ letterhead.height }}" />
+</td></tr></table>
+<table style="width: 100%;"><tr>
+  <td style="padding: 18pt 48pt 0 48pt;"><p class="title" style="font-size: 30pt;">INVOICE</p></td>
+</tr></table>
+{% else %}
+<table class="band" style="width: 100%;">
+  <tr>
+    <td style="padding: 34pt 0 22pt 48pt; width: 55%; vertical-align: middle;"><p class="title">INVOICE</p></td>
+    <td style="padding: 34pt 48pt 22pt 0; width: 45%; text-align: right; vertical-align: middle;">
+      {% if logo %}
+        <img src="{{ logo.src }}" width="{{ logo.width }}" height="{{ logo.height }}" />
+        <p style="font-weight: bold; font-size: 8.5pt; letter-spacing: 1.4pt; color: #3a3a3a; text-align: right; padding-top: 5pt;">{{ organisation.name | upper }}</p>
+      {% else %}
+        <p class="wordmark">{{ organisation.name }}</p>
+        {% if organisation.address %}<p class="soft" style="text-align: right;">{{ organisation.address }}</p>{% endif %}
+      {% endif %}
+    </td>
+  </tr>
+</table>
+{% endif %}
+
+<!-- Parties + meta -->
+<table style="width: 100%; margin-top: 20pt;">
+  <tr>
+    <td style="width: 55%; padding-left: 48pt;">
+      <p class="lbl">BILL TO</p>
+      <p class="name">{{ client.name }}</p>
+      {% if client.email %}<p class="soft">{{ client.email }}</p>{% endif %}
+      {% if client_address %}<p class="soft">{{ client_address }}</p>{% endif %}
+      {% if client.tin %}<p class="soft">TIN {{ client.tin }}</p>{% endif %}
+
+      <p class="lbl" style="padding-top: 14pt;">FROM</p>
+      <p class="name">{{ organisation.name }}</p>
+      {% if organisation.phone %}<p class="soft">{{ organisation.phone }}{% if organisation.website %} · {{ organisation.website }}{% endif %}</p>{% endif %}
+      {% if organisation.address %}<p class="soft">{{ organisation.address }}</p>{% endif %}
+      {% if organisation.tin %}<p class="soft">TIN {{ organisation.tin }}</p>{% endif %}
+    </td>
+    <td style="width: 45%; padding-right: 48pt;">
+      <table style="width: 100%;">
+        <tr>
+          <td style="width: 50%; padding-bottom: 9pt;"><p class="klbl">Invoice No.</p><p class="mono">{{ invoice.number or "Not yet issued" }}</p></td>
+          <td style="width: 50%; padding-bottom: 9pt;"><p class="klbl">Status</p><p class="mono" style="color: {{ status_color }};">{{ invoice.status_label }}</p></td>
+        </tr>
+        <tr>
+          <td style="padding-bottom: 9pt;"><p class="klbl">Issue date</p><p class="mono">{{ invoice.issue_date_display }}</p></td>
+          <td style="padding-bottom: 9pt;">{% if invoice.due_date_display %}<p class="klbl">Due date</p><p class="mono">{{ invoice.due_date_display }}</p>{% endif %}</td>
+        </tr>
+        {% if matters %}
+        <tr><td colspan="2" style="padding-bottom: 10pt;">
+          <p class="klbl">{% if matters|length > 1 %}Matters{% else %}Matter{% endif %}</p>
+          {% for m in matters %}<p style="font-size: 9pt; color: #222222;">{{ m.title }}{% if m.reference %}&nbsp;&nbsp;<span class="mono" style="color: #8a8a8a; font-size: 7.5pt;">{{ m.reference }}</span>{% endif %}</p>{% endfor %}
+        </td></tr>
         {% endif %}
-        {% if organisation.address %}<p class="muted" style="margin: 2px 0;">{{ organisation.address }}</p>{% endif %}
-        {% if organisation.phone %}<p class="muted" style="margin: 2px 0;">Tel: {{ organisation.phone }}</p>{% endif %}
-        {% if organisation.website %}<p class="muted" style="margin: 2px 0;">{{ organisation.website }}</p>{% endif %}
-        {% if organisation.tin %}<p class="muted" style="margin: 2px 0;">TIN: {{ organisation.tin }}</p>{% endif %}
-        {% if organisation.vat_reg_no %}<p class="muted" style="margin: 2px 0;">VAT Reg. No: {{ organisation.vat_reg_no }}</p>{% endif %}
-      </td>
-      <td style="width: 45%; text-align: right;">
-        <h1>INVOICE</h1>
-        <p class="muted" style="margin: 2px 0;">{{ invoice.number or "DRAFT" }}</p>
-        <span class="status-badge">{{ invoice.status.upper() }}</span>
-      </td>
-    </tr>
-  </table>
+        <tr><td colspan="2" style="background-color: {{ accent.base }}; padding: 9pt 11pt 8pt 11pt;">
+          <p style="font-size: 7.5pt; font-weight: bold; letter-spacing: 0.8pt; color: #ffffff;">AMOUNT DUE{% if invoice.due_date_display %} BY {{ invoice.due_date_display | upper }}{% endif %}</p>
+          <p style="font-size: 17pt; font-weight: bold; color: #ffffff; padding-top: 2pt;">{{ totals.balance_due_display }}</p>
+        </td></tr>
+      </table>
+    </td>
+  </tr>
+</table>
 
-  <table class="header-table">
+<!-- Items -->
+<table style="width: 100%; margin-top: 18pt;"><tr><td style="padding: 0 48pt 0 48pt;">
+  <table class="items" style="width: 100%;">
+    <tr class="head">
+      <td style="width: 52%;">DESCRIPTION</td>
+      <td class="c" style="width: 10%;">QTY</td>
+      <td class="r" style="width: 18%;">RATE</td>
+      <td class="r" style="width: 20%;">TOTAL</td>
+    </tr>
+    {% for item in line_items %}
     <tr>
-      <td style="width: 50%;">
-        <p class="section-title">Bill To</p>
-        <p style="margin: 0; font-weight: bold;">{{ client.name }}</p>
-        {% if client.billing_address %}<p class="muted" style="margin: 2px 0;">{{ client.billing_address }}</p>{% endif %}
-        {% if client.tin %}<p class="muted" style="margin: 2px 0;">TIN: {{ client.tin }}</p>{% endif %}
-      </td>
-      <td style="width: 50%; text-align: right;">
-        <p class="muted" style="margin: 2px 0;">Issue Date: {{ invoice.issue_date }}</p>
-        {% if invoice.due_date %}<p class="muted" style="margin: 2px 0;">Due Date: {{ invoice.due_date }}</p>{% endif %}
-        <p class="muted" style="margin: 2px 0;">Currency: {{ invoice.currency }}</p>
-      </td>
+      <td>{{ item.description }}{% if item.sub %}<br/><span style="font-size: 8pt; color: #8a8a8a;">{{ item.sub }}</span>{% endif %}</td>
+      <td class="c">{{ item.quantity_display }}</td>
+      <td class="r">{{ item.unit_amount_display }}</td>
+      <td class="r">{{ item.amount_display }}</td>
     </tr>
+    {% endfor %}
+    <tr class="sub"><td colspan="3" class="r" style="padding-top: 10pt; border-top: 0.6pt solid #d6d6d6;">Professional fees</td><td class="r" style="padding-top: 10pt; border-top: 0.6pt solid #d6d6d6;">{{ totals.subtotal_display }}</td></tr>
+    {% if totals.has_disbursements %}<tr class="sub"><td colspan="3" class="r">Disbursements</td><td class="r">{{ totals.disbursements_display }}</td></tr>{% endif %}
+    {% if invoice.vat_enabled %}<tr class="sub"><td colspan="3" class="r">VAT ({{ rates.vat }})</td><td class="r">{{ totals.vat_display }}</td></tr>{% endif %}
+    {% if invoice.wht_enabled and totals.has_wht %}<tr class="sub"><td colspan="3" class="r">Less WHT ({{ rates.wht }})</td><td class="r">−{{ totals.wht_display }}</td></tr>{% endif %}
+    {% if totals.has_payments %}<tr class="sub"><td colspan="3" class="r">Paid to date</td><td class="r">−{{ totals.amount_paid_display }}</td></tr>{% endif %}
+        <tr class="total"><td colspan="3">Balance due</td><td class="r">{{ totals.balance_due_display }}</td></tr>
   </table>
+</td></tr></table>
 
-  {% if matter_titles %}
-  <p class="section-title">Matters Covered</p>
-  <p style="margin: 0 0 8px;">{{ matter_titles | join(", ") }}</p>
+<!-- Payment + notes + sign-off stay together on one page -->
+<table style="width: 100%; page-break-inside: avoid;"><tr><td style="padding: 22pt 0 0 0;">
+<!-- Payment (highlighted) + notes -->
+<table style="width: 100%;"><tr>
+  {% if payment %}
+  <td style="width: 46%; padding-left: 48pt;">
+    <table style="width: 100%;"><tr><td class="pay">
+      <p class="lbl" style="color: {{ accent.base }};">PAYMENT METHOD</p>
+      <p style="font-size: 9pt; color: #3a3a3a; padding-bottom: 5pt;">Bank transfer{% if invoice.due_date_display %} by <b>{{ invoice.due_date_display }}</b>{% endif %}</p>
+      <table class="kv" style="width: 100%;">
+        {% if payment.bank_name %}<tr><td class="k">Bank</td><td class="v">{{ payment.bank_name }}</td></tr>{% endif %}
+        <tr><td class="k">Account name</td><td class="v">{{ payment.account_name }}</td></tr>
+        {% if payment.account_number %}<tr><td class="k">Account no.</td><td class="v"><span class="mono" style="font-size: 11pt; font-weight: bold;">{{ payment.account_number }}</span></td></tr>{% endif %}
+        {% if invoice.number %}<tr><td class="k">Reference</td><td class="v"><span class="mono">{{ invoice.number }}</span></td></tr>{% endif %}
+      </table>
+    </td></tr></table>
+  </td>
+  <td style="width: 54%; padding: 0 48pt 0 18pt;">
+  {% else %}
+  <td style="width: 100%; padding: 0 48pt 0 48pt;">
   {% endif %}
+    <p class="lbl">NOTES</p>
+    {% if invoice.notes %}<p class="soft" style="padding-bottom: 3pt;">{{ invoice.notes }}</p>{% endif %}
+    <p class="soft">{{ terms or "Payment is due by the due date shown. Please quote the invoice number with your payment." }}</p>
+    {% if invoice.is_bill_of_charges %}<p class="soft" style="padding-top: 4pt;">This invoice is issued as a Bill of Charges{% if invoice.served_at_display %}, served on {{ invoice.served_at_display }}{% endif %}.</p>{% endif %}
+  </td>
+</tr></table>
 
-  <table class="items">
-    <thead>
-      <tr>
-        <th>Description</th>
-        <th>Qty</th>
-        <th class="amount">Unit Amount</th>
-        <th class="amount">Amount</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for item in line_items %}
-      <tr>
-        <td>
-          {{ item.description }}
-          {% if item.matter_title %}<br/><span class="muted" style="font-size: 8pt;">{{ item.matter_title }}</span>{% endif %}
-        </td>
-        <td>{{ item.quantity }}</td>
-        <td class="amount">{{ item.unit_amount_display }}</td>
-        <td class="amount">{{ item.amount_display }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
+<!-- Sign-off -->
+<table style="width: 100%; margin-top: 20pt;"><tr>
+  <td style="width: 30%; padding-left: 48pt; vertical-align: bottom;">
+    <table style="width: 100%;"><tr><td class="line"></td></tr></table>
+    <p class="soft" style="text-align: center; padding-top: 3pt;">Date</p>
+  </td>
+  <td style="width: 40%; vertical-align: bottom;"><p class="thanks">Thank you!</p></td>
+  <td style="width: 30%; padding-right: 48pt; vertical-align: bottom;">
+    <table style="width: 100%;"><tr><td class="line"></td></tr></table>
+    <p class="soft" style="text-align: center; padding-top: 3pt;">Authorised signature</p>
+  </td>
+</tr></table>
+</td></tr></table>
+
+<div id="footer_content">
+  <table style="width: 100%;">
+    <tr><td style="padding: 0 48pt 10pt 48pt;">
+      <table style="width: 100%; border-top: 0.6pt solid #c9c9c6;"><tr>
+        <td style="padding-top: 7pt; font-size: 8.5pt; color: {{ accent.base }}; width: 40%;">{{ organisation.website or organisation.name }}</td>
+        <td style="padding-top: 7pt; font-size: 8.5pt; color: #55565a; width: 35%;">{{ organisation.phone or "" }}</td>
+        <td style="padding-top: 7pt; font-size: 8.5pt; color: #55565a; width: 25%; text-align: right;">Page <pdf:pagenumber /> of <pdf:pagecount /></td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="background-color: #141414; height: 40pt; padding: 0;">
+      <table style="width: 100%;"><tr>
+        <td style="width: 72%; height: 40pt;"></td>
+        <td style="width: 28%; height: 40pt; background-color: {{ accent.base }};"></td>
+      </tr></table>
+    </td></tr>
   </table>
-
-  <table class="totals">
-    <tr>
-      <td class="label">Subtotal</td>
-      <td class="amount">{{ totals.subtotal_display }}</td>
-    </tr>
-    <tr>
-      <td class="label">Disbursements</td>
-      <td class="amount">{{ totals.disbursements_display }}</td>
-    </tr>
-    {% if invoice.vat_enabled %}
-    <tr>
-      <td class="label">VAT</td>
-      <td class="amount">{{ totals.vat_display }}</td>
-    </tr>
-    {% endif %}
-    <tr>
-      <td class="label">Total</td>
-      <td class="amount">{{ totals.total_display }}</td>
-    </tr>
-    {% if invoice.wht_enabled %}
-    <tr>
-      <td class="label">Less: WHT</td>
-      <td class="amount">({{ totals.wht_display }})</td>
-    </tr>
-    {% endif %}
-    <tr class="grand-total">
-      <td class="label">Net Payable</td>
-      <td class="amount">{{ totals.net_payable_display }}</td>
-    </tr>
-    <tr>
-      <td class="label">Amount Paid</td>
-      <td class="amount">{{ totals.amount_paid_display }}</td>
-    </tr>
-    <tr>
-      <td class="label" style="font-weight: bold;">Balance Due</td>
-      <td class="amount" style="font-weight: bold;">{{ totals.balance_due_display }}</td>
-    </tr>
-  </table>
-
-  {% if invoice.notes %}
-  <div class="footer-notes">
-    <p class="section-title">Notes</p>
-    <p>{{ invoice.notes }}</p>
-  </div>
-  {% endif %}
-
-  {% if invoice.is_bill_of_charges %}
-  <div class="footer-notes">
-    <p><strong>This is a formal Bill of Charges</strong>{% if invoice.served_at %} served on {{ invoice.served_at }}{% endif %}.</p>
-  </div>
-  {% endif %}
+</div>
 
 </body>
 </html>

@@ -10,6 +10,7 @@ a viewer-role token for an otherwise-real user/org (bypassing the invite/
 accept-invite email flow, which is exercised separately in test_admin.py)
 so we can hit routes with each role directly.
 """
+
 import pytest
 from httpx import AsyncClient
 
@@ -19,7 +20,7 @@ REGISTER = {
     "org_name": "Role Test Firm",
     "full_name": "Ngozi Balogun",
     "email": "ngozi@roletest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -40,9 +41,7 @@ async def test_viewer_blocked_from_creating_client(client: AsyncClient):
     _, user_id, org_id = await _register(client)
     viewer_headers = _headers_as(user_id, org_id, "viewer")
 
-    resp = await client.post(
-        "/clients/", json={"name": "Should Not Be Created"}, headers=viewer_headers
-    )
+    resp = await client.post("/clients/", json={"name": "Should Not Be Created"}, headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -135,9 +134,7 @@ async def _setup_matter_with_task(client: AsyncClient, admin_headers: dict) -> t
         headers=admin_headers,
     )
     matter_id = m.json()["id"]
-    t = await client.post(
-        f"/matters/{matter_id}/tasks", json={"title": "Sub-resource Task"}, headers=admin_headers
-    )
+    t = await client.post(f"/matters/{matter_id}/tasks", json={"title": "Sub-resource Task"}, headers=admin_headers)
     return matter_id, t.json()["id"]
 
 
@@ -149,9 +146,7 @@ async def test_viewer_blocked_from_updating_client(client: AsyncClient):
     client_id = cl.json()["id"]
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.patch(
-        f"/clients/{client_id}", json={"name": "Renamed By Viewer"}, headers=viewer_headers
-    )
+    resp = await client.patch(f"/clients/{client_id}", json={"name": "Renamed By Viewer"}, headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -174,9 +169,7 @@ async def test_viewer_blocked_from_updating_matter(client: AsyncClient):
     matter_id, _ = await _setup_matter_with_task(client, admin_headers)
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.patch(
-        f"/matters/{matter_id}", json={"title": "Renamed By Viewer"}, headers=viewer_headers
-    )
+    resp = await client.patch(f"/matters/{matter_id}", json={"title": "Renamed By Viewer"}, headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -187,9 +180,7 @@ async def test_viewer_blocked_from_changing_matter_status(client: AsyncClient):
     matter_id, _ = await _setup_matter_with_task(client, admin_headers)
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.patch(
-        f"/matters/{matter_id}/status", json={"status": "open"}, headers=viewer_headers
-    )
+    resp = await client.patch(f"/matters/{matter_id}/status", json={"status": "open"}, headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -247,9 +238,7 @@ async def test_viewer_blocked_from_deleting_comment(client: AsyncClient):
     comment_id = comment.json()["id"]
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.delete(
-        f"/matters/{matter_id}/tasks/{task_id}/comments/{comment_id}", headers=viewer_headers
-    )
+    resp = await client.delete(f"/matters/{matter_id}/tasks/{task_id}/comments/{comment_id}", headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -280,9 +269,7 @@ async def test_viewer_blocked_from_removing_watcher(client: AsyncClient):
     )
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.delete(
-        f"/matters/{matter_id}/tasks/{task_id}/watchers/{user_id}", headers=viewer_headers
-    )
+    resp = await client.delete(f"/matters/{matter_id}/tasks/{task_id}/watchers/{user_id}", headers=viewer_headers)
     assert resp.status_code == 403
 
 
@@ -333,7 +320,5 @@ async def test_viewer_blocked_from_removing_document_link(client: AsyncClient):
     )
 
     viewer_headers = _headers_as(user_id, org_id, "viewer")
-    resp = await client.delete(
-        f"/matters/{matter_id}/tasks/{task_id}/document-links/{doc_id}", headers=viewer_headers
-    )
+    resp = await client.delete(f"/matters/{matter_id}/tasks/{task_id}/document-links/{doc_id}", headers=viewer_headers)
     assert resp.status_code == 403

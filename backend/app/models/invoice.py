@@ -87,9 +87,7 @@ class Invoice(Base):
 
     organisation: Mapped["Organisation"] = relationship()
     client: Mapped["Client"] = relationship()
-    line_items: Mapped[list["InvoiceLineItem"]] = relationship(
-        back_populates="invoice", cascade="all, delete-orphan"
-    )
+    line_items: Mapped[list["InvoiceLineItem"]] = relationship(back_populates="invoice", cascade="all, delete-orphan")
     payments: Mapped[list["Payment"]] = relationship(back_populates="invoice", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:

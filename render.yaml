@@ -9,14 +9,6 @@ services:
   #   plan: free
 
   # ----------------------------------------------------------------------------
-  # Redis: for Celery and Caching
-  # ----------------------------------------------------------------------------
-  - type: redis
-    name: legalops-redis
-    plan: free
-    ipAllowList: [] # Only allow internal connections
-
-  # ----------------------------------------------------------------------------
   # Backend API: FastAPI
   # ----------------------------------------------------------------------------
   - type: web
@@ -38,11 +30,9 @@ services:
         sync: false
       - key: DATABASE_URL_SYNC
         sync: false
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: legalops-redis
-          property: connectionString
+      # No REDIS_URL: rate limits use memory on the single instance, and the
+      # daily/weekly jobs run inside the API (app/workers/scheduler.py), so
+      # no Redis, Celery worker or beat service is needed.
       # Secrets to be filled in Render Dashboard
       - key: JWT_SECRET
         generateValue: true
@@ -60,118 +50,28 @@ services:
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
+      - key: PAYSTACK_SOLO_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_SOLO_ANNUAL_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_PRO_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_PRO_ANNUAL_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_FIRM_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_FIRM_ANNUAL_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_AGENCY_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_AGENCY_ANNUAL_PLAN_CODE
+        sync: false
       - key: APP_URL
         sync: false # Should be the URL of this service
       - key: FRONTEND_URL
         sync: false # Should be the URL of the frontend service
+      - key: CORS_ORIGINS
+        sync: false # JSON array of the production frontend origin(s), e.g. ["https://lawmate.com.ng"]
 
-  # ----------------------------------------------------------------------------
-  # Celery Worker
-  # ----------------------------------------------------------------------------
-  - type: worker
-    name: legalops-worker
-    env: python
-    buildCommand: |
-      cd backend
-      pip install --upgrade pip
-      pip install poetry
-      poetry install --only main
-    startCommand: |
-      cd backend
-      poetry run celery -A app.workers.celery_app worker --loglevel=info
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: DATABASE_URL
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: DATABASE_URL
-      - key: DATABASE_URL_SYNC
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: DATABASE_URL_SYNC
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: legalops-redis
-          property: connectionString
-      - key: JWT_SECRET
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: JWT_SECRET
-      - key: ENCRYPTION_KEY
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: ENCRYPTION_KEY
-
-  # ----------------------------------------------------------------------------
-  # Celery Beat
-  # ----------------------------------------------------------------------------
-  - type: worker
-    name: legalops-beat
-    env: python
-    buildCommand: |
-      cd backend
-      pip install --upgrade pip
-      pip install poetry
-      poetry install --only main
-    startCommand: |
-      cd backend
-      poetry run celery -A app.workers.celery_app beat --loglevel=info
-    envVars:
-      - key: APP_ENV
-        value: production
-      - key: DATABASE_URL
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: DATABASE_URL
-      - key: DATABASE_URL_SYNC
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: DATABASE_URL_SYNC
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: legalops-redis
-          property: connectionString
-      - key: JWT_SECRET
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: JWT_SECRET
-      - key: ENCRYPTION_KEY
-        fromService:
-          type: web
-          name: legalops-backend
-          property: envVar
-          envVarKey: ENCRYPTION_KEY
-
-  # ----------------------------------------------------------------------------
-  # Frontend: Next.js
-  # ----------------------------------------------------------------------------
-  - type: web
-    name: legalops-frontend
-    env: node
-    buildCommand: |
-      cd frontend
-      npm install
-      npm run build
-    startCommand: |
-      cd frontend
-      npm run start
-    envVars:
-      - key: NEXT_PUBLIC_API_URL
-        value: https://legalops-backend.onrender.com # Change this to your actual backend URL after first deploy
+  # Frontend is hosted on Vercel (see frontend/vercel.json), not Render —
+  # the legalops-frontend Render web service was retired.

@@ -4,6 +4,8 @@ from celery.schedules import crontab
 
 from app.core.config import settings
 
+# Not deployed: production runs these jobs inside the API instead (app/workers/scheduler.py).
+# Kept for local use and in case a dedicated worker is added later.
 celery_app = Celery(
     "legalops",
     broker=settings.redis_url,
@@ -48,6 +50,11 @@ celery_app.conf.update(
         "weekly-digest": {
             "task": "tasks.send_weekly_digest_emails",
             "schedule": crontab(day_of_week=1, hour=7, minute=30),
+        },
+        # Email firm admins 7 days and 1 day before their free trial ends (daily at 09:00 WAT)
+        "trial-ending-reminders-daily": {
+            "task": "tasks.send_trial_ending_emails",
+            "schedule": crontab(hour=9, minute=0),
         },
         # Flip sent/part_paid invoices past their due_date to overdue (daily at 01:00 WAT)
         "mark-overdue-invoices-daily": {

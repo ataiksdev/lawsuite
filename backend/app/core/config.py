@@ -48,12 +48,18 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
+    rate_limit_enabled: bool = True
+    stream_ticket_ttl_seconds: int = 30
 
     # Encryption (Fernet key for OAuth tokens at rest)
     encryption_key: str
 
     # Google OAuth
     google_client_id: str = ""
+    # Gmail thread linking needs restricted Google scopes (gmail.readonly,
+    # gmail.send) and a yearly third-party security assessment. Off until
+    # that is done; when off, Lawmate does not ask for Gmail access at all.
+    gmail_enabled: bool = False
     google_client_secret: str = ""
     google_redirect_uri: str = ""  # http://localhost:8000/integrations/google/callback"
     google_signin_redirect_uri: str = ""
@@ -62,9 +68,21 @@ class Settings(BaseSettings):
     # paystack
     paystack_secret_key: str = ""
     paystack_public_key: str = ""
-    paystack_free_plan_code: str = ""
+    paystack_free_plan_code: str = ""  # unused: the Free plan is never charged
+    # One Paystack plan per paid tier and billing interval. Internal plan keys
+    # are kept stable for existing data: "pro" is sold as Professional and
+    # "agency" as Chambers. Amounts live in app/services/billing_service.py
+    # and must equal the amount of the matching Paystack plan.
+    paystack_solo_plan_code: str = ""
+    paystack_solo_annual_plan_code: str = ""
     paystack_pro_plan_code: str = ""
+    paystack_pro_annual_plan_code: str = ""
+    paystack_firm_plan_code: str = ""
+    paystack_firm_annual_plan_code: str = ""
     paystack_agency_plan_code: str = ""
+    paystack_agency_annual_plan_code: str = ""
+    # Days a firm keeps its paid plan after a renewal payment fails
+    billing_grace_days: int = 7
 
     # Email — SMTP (e.g. Gmail App Password, for local/dev testing)
     smtp_host: str = ""
@@ -80,11 +98,16 @@ class Settings(BaseSettings):
     # App
     app_env: str = "development"
     app_url: str = "http://localhost:8000"
+    # Run the daily/weekly jobs inside the API (app/workers/scheduler.py).
+    # Unset = on in staging and production only.
+    scheduler_enabled: bool | None = None
     frontend_url: str = ""
+    # Dev-only default. Production MUST override this via the CORS_ORIGINS
+    # env var (see main.py's startup check) — set it to the real frontend
+    # origin(s), e.g. ["https://lawmate.com.ng"]. Add your own tunnel/LAN
+    # origins locally via .env rather than committing them here.
     cors_origins: List[str] = [
         "http://localhost:3000",
-        "192.168.18.5",
-        "https://sphinxian-shu-untraveled.ngrok-free.dev",
     ]
 
     # Platform admin — your own org's UUID (the SaaS operator)
@@ -115,8 +138,25 @@ class Settings(BaseSettings):
         return bool(self.local_storage_dir)
 
     @property
+    def is_redis_configured(self) -> bool:
+        """True only when REDIS_URL was set explicitly. Staging and production on
+        Render run a single web instance with no Redis, so rate limits and SSE
+        stream tickets fall back to in-process memory there."""
+        return "redis_url" in self.model_fields_set
+
+    @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def is_staging(self) -> bool:
+        return self.app_env == "staging"
+
+    @property
+    def run_scheduler(self) -> bool:
+        if self.scheduler_enabled is not None:
+            return self.scheduler_enabled
+        return self.is_production or self.is_staging
 
     @property
     def is_development(self) -> bool:

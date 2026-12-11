@@ -3,7 +3,7 @@ import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,9 @@ from app.core.security import (
     create_refresh_token,
     decode_token,
     hash_password,
+    hash_token,
+    set_refresh_cookie,
+    token_lookup_values,
     verify_password,
 )
 from app.models.organisation import Organisation
@@ -23,7 +26,6 @@ from app.schemas.auth import (
     ForgotPasswordRequest,
     InviteRequest,
     LoginRequest,
-    RefreshRequest,
     RegisterRequest,
     ResetPasswordRequest,
     TokenResponse,
@@ -42,21 +44,34 @@ def _make_slug(name: str) -> str:
     return slug[:80]
 
 
-def _build_tokens(user_id: uuid.UUID, org_id: uuid.UUID, role: str) -> TokenResponse:
+def _build_tokens(
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    role: str,
+    token_version: int,
+    response: Response,
+) -> TokenResponse:
+    """Mints an access/refresh pair, sets the refresh token as an httpOnly
+    cookie on `response`, and returns only the access token for the body."""
     access_token = create_access_token(
         subject=str(user_id),
         org_id=str(org_id),
         role=role,
+        token_version=token_version,
     )
     refresh_token = create_refresh_token(
         subject=str(user_id),
         org_id=str(org_id),
+        token_version=token_version,
     )
-    return TokenResponse(
+    set_refresh_cookie(response, refresh_token)
+    tokens = TokenResponse(
         access_token=access_token,
-        refresh_token=refresh_token,
         expires_in=settings.access_token_expire_minutes * 60,
     )
+    # Not serialised: the API layer hands it out only to native clients.
+    tokens._refresh_token = refresh_token
+    return tokens
 
 
 class AuthService:
@@ -65,7 +80,7 @@ class AuthService:
 
     # ── Register ──────────────────────────────────────────────────────────
 
-    async def register(self, data: RegisterRequest) -> tuple[User, Organisation, TokenResponse]:
+    async def register(self, data: RegisterRequest, response: Response) -> tuple[User, Organisation, TokenResponse]:
         existing = await self.db.execute(select(User).where(User.email == data.email.lower()))
         if existing.scalar_one_or_none():
             raise HTTPException(
@@ -117,12 +132,12 @@ class AuthService:
         await self.db.refresh(user)
         await self.db.refresh(org)
 
-        tokens = _build_tokens(user.id, org.id, UserRole.admin)
+        tokens = _build_tokens(user.id, org.id, UserRole.admin, user.token_version, response)
         return user, org, tokens
 
     # ── Login ─────────────────────────────────────────────────────────────
 
-    async def login(self, data: LoginRequest) -> tuple[User, Organisation, TokenResponse]:
+    async def login(self, data: LoginRequest, response: Response) -> tuple[User, Organisation, TokenResponse]:
         result = await self.db.execute(select(User).where(User.email == data.email.lower()))
         user = result.scalar_one_or_none()
 
@@ -170,14 +185,14 @@ class AuthService:
             mfa_token = MFAService.create_mfa_pending_token(user.id, org.id, membership.role)
             return user, org, mfa_token, True  # mfa_required=True
 
-        tokens = _build_tokens(user.id, org.id, membership.role)
+        tokens = _build_tokens(user.id, org.id, membership.role, user.token_version, response)
         return user, org, tokens, False  # mfa_required=False
 
     # ── Refresh ───────────────────────────────────────────────────────────
 
-    async def refresh(self, data: RefreshRequest) -> TokenResponse:
+    async def refresh(self, refresh_token: str, response: Response) -> TokenResponse:
         try:
-            payload = decode_token(data.refresh_token)
+            payload = decode_token(refresh_token)
         except ValueError:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -201,6 +216,14 @@ class AuthService:
                 detail="User not found or inactive",
             )
 
+        if payload.get("tv", 0) != user.token_version:
+            # Token predates a password change / "log out everywhere" —
+            # reject even though the JWT itself hasn't expired yet.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has been revoked. Please log in again.",
+            )
+
         mem_result = await self.db.execute(
             select(OrganisationMember).where(
                 OrganisationMember.user_id == user_id,
@@ -214,7 +237,7 @@ class AuthService:
                 detail="Membership not found",
             )
 
-        return _build_tokens(user_id, org_id, membership.role)
+        return _build_tokens(user_id, org_id, membership.role, user.token_version, response)
 
     # ── Invite ────────────────────────────────────────────────────────────
 
@@ -253,12 +276,12 @@ class AuthService:
                 full_name=data.full_name.strip(),
                 is_active=False,
                 is_verified=False,
-                invite_token=invite_token,
+                invite_token=hash_token(invite_token),
                 invite_expires_at=invite_expires,
             )
             self.db.add(user)
         else:
-            user.invite_token = invite_token
+            user.invite_token = hash_token(invite_token)
             user.invite_expires_at = invite_expires
 
         await self.db.flush()
@@ -283,6 +306,7 @@ class AuthService:
         org = org_result.scalar_one_or_none()
 
         from app.services.email_service import send_invite_email
+
         await send_invite_email(
             to=data.email,
             name=data.full_name.strip(),
@@ -314,7 +338,7 @@ class AuthService:
 
         user, _ = row
         invite_token = secrets.token_urlsafe(32)
-        user.invite_token = invite_token
+        user.invite_token = hash_token(invite_token)
         user.invite_expires_at = datetime.now(timezone.utc) + timedelta(days=7)
 
         await self.db.commit()
@@ -326,6 +350,7 @@ class AuthService:
         org = org_result.scalar_one_or_none()
 
         from app.services.email_service import send_invite_email
+
         await send_invite_email(
             to=user.email,
             name=user.full_name,
@@ -338,8 +363,10 @@ class AuthService:
 
     # ── Accept invite ─────────────────────────────────────────────────────
 
-    async def accept_invite(self, data: AcceptInviteRequest) -> tuple[User, Organisation, TokenResponse]:
-        result = await self.db.execute(select(User).where(User.invite_token == data.token))
+    async def accept_invite(
+        self, data: AcceptInviteRequest, response: Response
+    ) -> tuple[User, Organisation, TokenResponse]:
+        result = await self.db.execute(select(User).where(User.invite_token.in_(token_lookup_values(data.token))))
         user = result.scalar_one_or_none()
 
         if not user:
@@ -390,7 +417,7 @@ class AuthService:
         await self.db.commit()
         await self.db.refresh(user)
 
-        tokens = _build_tokens(user.id, org.id, membership.role)
+        tokens = _build_tokens(user.id, org.id, membership.role, user.token_version, response)
         return user, org, tokens
 
     # ── List members ──────────────────────────────────────────────────────
@@ -558,21 +585,15 @@ class AuthService:
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
 
-        user.notification_email_preferences = merge_preferences(
-            user.notification_email_preferences, updates
-        )
+        user.notification_email_preferences = merge_preferences(user.notification_email_preferences, updates)
         await self.db.commit()
         await self.db.refresh(user)
         return get_all_preferences(user)
 
     # ── Change password (self) ────────────────────────────────────────────
 
-    async def change_password(
-        self,
-        user_id: uuid.UUID,
-        data: ChangePasswordRequest,
-    ) -> None:
-        result = await self.db.execute(select(User).where(User.id == user_id))
+    async def change_password(self, current_user, data: ChangePasswordRequest, response: Response) -> TokenResponse:
+        result = await self.db.execute(select(User).where(User.id == current_user.user_id))
         user = result.scalar_one_or_none()
         if not user or not user.hashed_password:
             raise HTTPException(status_code=404, detail="User not found")
@@ -584,7 +605,20 @@ class AuthService:
             )
 
         user.hashed_password = hash_password(data.new_password)
+        user.token_version += 1  # signs out every other session at once
         await self.db.commit()
+        return _build_tokens(user.id, current_user.org_id, current_user.role, user.token_version, response)
+
+    # ── Log out everywhere ────────────────────────────────────────────────
+
+    async def logout_everywhere(self, current_user, response: Response) -> TokenResponse:
+        result = await self.db.execute(select(User).where(User.id == current_user.user_id))
+        user = result.scalar_one_or_none()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        user.token_version += 1
+        await self.db.commit()
+        return _build_tokens(user.id, current_user.org_id, current_user.role, user.token_version, response)
 
     # ── Update organisation ───────────────────────────────────────────────
 
@@ -610,7 +644,26 @@ class AuthService:
             org.phone = data.phone
         if data.website is not None:
             org.website = data.website
+        # Invoice payment/branding fields: an empty string clears the value.
+        for field in ("bank_name", "bank_account_name", "bank_account_number", "invoice_terms", "brand_color"):
+            value = getattr(data, field)
+            if value is not None:
+                value = value.strip()
+                if field == "brand_color":
+                    value = value.lower()
+                setattr(org, field, value or None)
 
+        await self.db.commit()
+        await self.db.refresh(org)
+        return org
+
+    async def set_organisation_letterhead(self, org_id: uuid.UUID, letterhead_url: str | None) -> Organisation:
+        result = await self.db.execute(select(Organisation).where(Organisation.id == org_id))
+        org = result.scalar_one_or_none()
+        if not org:
+            raise HTTPException(status_code=404, detail="Organisation not found")
+
+        org.letterhead_url = letterhead_url
         await self.db.commit()
         await self.db.refresh(org)
         return org
@@ -629,9 +682,7 @@ class AuthService:
     # ── Password reset ──────────────────────────────────────────────────────────
 
     async def forgot_password(self, data: ForgotPasswordRequest) -> str:
-        result = await self.db.execute(
-            select(User).where(User.email == data.email.lower(), User.is_active == True)
-        )
+        result = await self.db.execute(select(User).where(User.email == data.email.lower(), User.is_active == True))
         user = result.scalar_one_or_none()
 
         # We return success even if user not found to prevent email enumeration
@@ -639,7 +690,7 @@ class AuthService:
             return ""
 
         reset_token = secrets.token_urlsafe(32)
-        user.password_reset_token = reset_token
+        user.password_reset_token = hash_token(reset_token)
         user.password_reset_expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
 
         await self.db.commit()
@@ -647,6 +698,7 @@ class AuthService:
         reset_url = f"{settings.frontend_url}/#/reset-password?token={reset_token}"
 
         from app.services.email_service import send_password_reset_email
+
         await send_password_reset_email(
             to=user.email,
             name=user.full_name,
@@ -656,7 +708,7 @@ class AuthService:
 
     async def reset_password(self, data: ResetPasswordRequest) -> None:
         result = await self.db.execute(
-            select(User).where(User.password_reset_token == data.token)
+            select(User).where(User.password_reset_token.in_(token_lookup_values(data.token)))
         )
         user = result.scalar_one_or_none()
 
@@ -674,6 +726,7 @@ class AuthService:
         user.hashed_password = hash_password(data.password)
         user.password_reset_token = None
         user.password_reset_expires_at = None
+        user.token_version += 1  # revokes every other outstanding session
         await self.db.commit()
 
     # ── Get organisation ──────────────────────────────────────────────────

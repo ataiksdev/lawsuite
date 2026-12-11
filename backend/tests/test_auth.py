@@ -8,7 +8,7 @@ REGISTER_PAYLOAD = {
     "org_name": "Test Law Firm",
     "full_name": "Ada Okonkwo",
     "email": "ada@testlaw.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -25,7 +25,12 @@ async def test_register_success(client: AsyncClient):
     assert body["organisation"]["name"] == "Test Law Firm"
     assert body["organisation"]["slug"] == "test-law-firm"
     assert "access_token" in body["tokens"]
-    assert "refresh_token" in body["tokens"]
+    assert "refresh_token" not in body["tokens"]  # never in the body — cookie only
+    set_cookie = response.headers.get("set-cookie", "")
+    assert "refresh_token=" in set_cookie
+    assert "httponly" in set_cookie.lower()
+    assert "secure" in set_cookie.lower()
+    assert "samesite=lax" in set_cookie.lower()
 
 
 @pytest.mark.asyncio
@@ -88,7 +93,7 @@ async def test_login_unknown_email(client: AsyncClient):
         "/auth/login",
         json={
             "email": "nobody@unknown.ng",
-            "password": "TestPass123",
+            "password": "TestPass123!",
         },
     )
     assert response.status_code == 401
@@ -99,16 +104,26 @@ async def test_login_unknown_email(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_refresh_success(client: AsyncClient):
-    reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
-    refresh_token = reg.json()["tokens"]["refresh_token"]
-    response = await client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    # /auth/register sets the refresh_token cookie on the response; httpx's
+    # AsyncClient persists it in its cookie jar and sends it automatically
+    # on the next request to this same test host.
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    response = await client.post("/auth/refresh")
     assert response.status_code == 200
     assert "access_token" in response.json()
+    assert "refresh_token" not in response.json()
 
 
 @pytest.mark.asyncio
-async def test_refresh_invalid_token(client: AsyncClient):
-    response = await client.post("/auth/refresh", json={"refresh_token": "not.a.valid.token"})
+async def test_refresh_without_cookie(client: AsyncClient):
+    response = await client.post("/auth/refresh")
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_invalid_cookie(client: AsyncClient):
+    client.cookies.set("refresh_token", "not.a.valid.token")
+    response = await client.post("/auth/refresh")
     assert response.status_code == 401
 
 
@@ -117,7 +132,154 @@ async def test_access_token_rejected_as_refresh(client: AsyncClient):
     reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
     access_token = reg.json()["tokens"]["access_token"]
     # Using an access token where a refresh token is expected should fail
-    response = await client.post("/auth/refresh", json={"refresh_token": access_token})
+    client.cookies.set("refresh_token", access_token)
+    response = await client.post("/auth/refresh")
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_rejected_after_password_change(client: AsyncClient):
+    """Changing your password should kill every other outstanding session's
+    refresh token, even though the JWT itself hasn't expired."""
+    reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    access_token = reg.json()["tokens"]["access_token"]
+    other_session_cookie = client.cookies.get("refresh_token")
+
+    change_resp = await client.post(
+        "/auth/me/change-password",
+        json={"current_password": REGISTER_PAYLOAD["password"], "new_password": "NewPass456!"},
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert change_resp.status_code == 200
+    new_access = change_resp.json()["access_token"]
+
+    # This session got a fresh pair and stays signed in.
+    assert (await client.get("/auth/me", headers={"Authorization": f"Bearer {new_access}"})).status_code == 200
+    assert (await client.post("/auth/refresh")).status_code == 200
+
+    # Every other session (the cookie from before the change) is rejected.
+    client.cookies.clear()
+    client.cookies.set("refresh_token", other_session_cookie)
+    refresh_resp = await client.post("/auth/refresh")
+    assert refresh_resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_rejected_after_logout_everywhere(client: AsyncClient):
+    reg = await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    access_token = reg.json()["tokens"]["access_token"]
+    other_session_cookie = client.cookies.get("refresh_token")
+
+    logout_resp = await client.post(
+        "/auth/logout-everywhere",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert logout_resp.status_code == 200
+    assert (await client.post("/auth/refresh")).status_code == 200
+
+    client.cookies.clear()
+    client.cookies.set("refresh_token", other_session_cookie)
+    refresh_resp = await client.post("/auth/refresh")
+    assert refresh_resp.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_logout_clears_refresh_cookie(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    logout_resp = await client.post("/auth/logout")
+    assert logout_resp.status_code == 204
+
+    refresh_resp = await client.post("/auth/refresh")
+    assert refresh_resp.status_code == 401
+
+
+# ─── Native clients (desktop app cloud sync) ─────────────────────────────────
+#
+# The desktop app logs in from Electron's main process, which has no cookie
+# jar, so it needs the refresh token in the JSON body. Browsers always send an
+# Origin header on a POST; requests without one are treated as native clients.
+
+WEB_ORIGIN = {"Origin": "https://lawmate.com.ng"}
+LOGIN_BODY = {"email": REGISTER_PAYLOAD["email"], "password": REGISTER_PAYLOAD["password"]}
+
+
+@pytest.mark.asyncio
+async def test_login_from_browser_keeps_refresh_token_out_of_body(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    response = await client.post("/auth/login", json=LOGIN_BODY, headers=WEB_ORIGIN)
+    assert response.status_code == 200
+    assert "refresh_token" not in response.json()
+    assert "refresh_token=" in response.headers.get("set-cookie", "")
+
+
+@pytest.mark.asyncio
+async def test_login_from_native_client_returns_refresh_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    response = await client.post("/auth/login", json=LOGIN_BODY)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mfa_required"] is False
+    assert body["access_token"]
+    assert body["refresh_token"]
+
+
+@pytest.mark.asyncio
+async def test_native_client_refreshes_with_body_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    refresh_token = (await client.post("/auth/login", json=LOGIN_BODY)).json()["refresh_token"]
+    client.cookies.clear()  # a native client has no cookie jar
+
+    response = await client.post("/auth/refresh", json={"refresh_token": refresh_token})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["access_token"]
+    assert body["refresh_token"]
+    me = await client.get("/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"})
+    assert me.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_browser_cannot_refresh_with_body_token(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    refresh_token = (await client.post("/auth/login", json=LOGIN_BODY)).json()["refresh_token"]
+    client.cookies.clear()
+
+    response = await client.post("/auth/refresh", json={"refresh_token": refresh_token}, headers=WEB_ORIGIN)
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_cookie_refresh_never_returns_token_in_body(client: AsyncClient):
+    """Holding the cookie (as a page script effectively does) must not be a
+    way to read the refresh token out, even without an Origin header."""
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    response = await client.post("/auth/refresh")
+    assert response.status_code == 200
+    assert "refresh_token" not in response.json()
+
+
+@pytest.mark.asyncio
+async def test_native_body_token_rejected_after_logout_everywhere(client: AsyncClient):
+    await client.post("/auth/register", json=REGISTER_PAYLOAD)
+    client.cookies.clear()
+    login = (await client.post("/auth/login", json=LOGIN_BODY)).json()
+    client.cookies.clear()
+    await client.post("/auth/logout-everywhere", headers={"Authorization": f"Bearer {login['access_token']}"})
+    client.cookies.clear()
+
+    response = await client.post("/auth/refresh", json={"refresh_token": login["refresh_token"]})
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_native_refresh_with_garbage_body(client: AsyncClient):
+    response = await client.post("/auth/refresh", content=b"not json", headers={"Content-Type": "application/json"})
+    assert response.status_code == 401
+    response = await client.post("/auth/refresh", json={"refresh_token": "not.a.valid.token"})
     assert response.status_code == 401
 
 
@@ -319,7 +481,7 @@ async def test_update_organisation_profile_requires_admin(client: AsyncClient):
     invite_token = invite.json()["invite_url"].split("token=")[1]
     accept = await client.post(
         "/auth/accept-invite",
-        json={"token": invite_token, "password": "MemberPass123"},
+        json={"token": invite_token, "password": "MemberPass123!"},
     )
     member_token = accept.json()["access_token"]
 

@@ -9,7 +9,7 @@ REGISTER = {
     "org_name": "Docs Test Firm",
     "full_name": "Bola Adeyemi",
     "email": "bola@docstest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 

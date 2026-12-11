@@ -5,13 +5,13 @@ from typing import Annotated, Optional
 from fastapi import Depends, HTTPException, Query, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.oauth2.credentials import Credentials
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import decode_token
 
-security = HTTPBearer(auto_error=False)  # auto_error=False so SSE can use ?token=
+security = HTTPBearer(auto_error=False)
 
 
 class CurrentUser:
@@ -29,23 +29,11 @@ class CurrentUser:
         return self.role in ("admin", "member")
 
 
-async def get_current_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
-    token: Optional[str] = Query(None),  # SSE fallback — EventSource can't set headers
-) -> CurrentUser:
-    # Prefer Authorization header; fall back to ?token= query param for SSE
-    raw_token: Optional[str] = None
-    if credentials:
-        raw_token = credentials.credentials
-    elif token:
-        raw_token = token
+_ROLE_RANK = {"viewer": 0, "member": 1, "admin": 2}
 
-    if not raw_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Not authenticated",
-        )
 
+def _decode_access_token(raw_token: str) -> tuple[uuid.UUID, uuid.UUID, str, int]:
+    """Validate the JWT itself: signature, expiry, type and required claims."""
     try:
         payload = decode_token(raw_token)
     except ValueError:
@@ -62,19 +50,100 @@ async def get_current_user(
 
     user_id = payload.get("sub")
     org_id = payload.get("org_id")
-    role = payload.get("role", "member")
-
     if not user_id or not org_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token missing required claims",
         )
+    return uuid.UUID(user_id), uuid.UUID(org_id), payload.get("role", "member"), int(payload.get("tv", 0))
 
-    return CurrentUser(
-        user_id=uuid.UUID(user_id),
-        org_id=uuid.UUID(org_id),
-        role=role,
-    )
+
+async def _verify_session(
+    db: AsyncSession, user_id: uuid.UUID, org_id: uuid.UUID, token_role: str, token_version: int
+) -> str:
+    """
+    Check the token against the database on every request, so that a
+    password reset, "sign out everywhere", deactivation or removal from the
+    firm takes effect at once rather than when the access token expires.
+    Returns the effective role: the lower of the token's role and the
+    member's current role, so a demotion also applies immediately.
+    """
+    from app.models.organisation import Organisation
+    from app.models.user import OrganisationMember, User
+
+    row = (
+        await db.execute(
+            select(User.token_version, User.is_active, OrganisationMember.role, Organisation.is_active)
+            .join(OrganisationMember, OrganisationMember.user_id == User.id)
+            .join(Organisation, Organisation.id == OrganisationMember.organisation_id)
+            .where(User.id == user_id, OrganisationMember.organisation_id == org_id)
+        )
+    ).first()
+
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is no longer valid")
+    current_version, user_active, member_role, org_active = row
+    if not user_active or current_version != token_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is no longer valid")
+    if not org_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This organisation has been deactivated")
+
+    db_role = member_role.value if hasattr(member_role, "value") else str(member_role)
+    return min(token_role, db_role, key=lambda r: _ROLE_RANK.get(r, 0))
+
+
+async def get_current_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    db: AsyncSession = Depends(get_db),
+) -> CurrentUser:
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+        )
+    user_id, org_id, token_role, token_version = _decode_access_token(credentials.credentials)
+    role = await _verify_session(db, user_id, org_id, token_role, token_version)
+    return CurrentUser(user_id=user_id, org_id=org_id, role=role)
+
+
+async def get_current_user_sse(
+    ticket: Optional[str] = Query(None),
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+) -> CurrentUser:
+    """
+    Auth for the SSE stream only. EventSource can't send an Authorization
+    header, so the browser passes a short-lived single-use ?ticket= (minted
+    via POST /notifications/stream-ticket) instead of a raw JWT — see
+    app/services/stream_ticket_service.py. Falls back to a normal bearer
+    token for non-browser callers (tests, tooling).
+    """
+    from app.services.stream_ticket_service import consume_ticket
+
+    if ticket:
+        resolved = await consume_ticket(ticket)
+        if not resolved:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired stream ticket",
+            )
+        return CurrentUser(
+            user_id=uuid.UUID(resolved["user_id"]),
+            org_id=uuid.UUID(resolved["org_id"]),
+            role=resolved["role"],
+        )
+
+    # Bearer fallback for non-browser callers. The stream holds no DB
+    # connection while open (see notifications.notification_stream), so the
+    # session check uses its own short-lived session here.
+    if not credentials:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    from app.core.database import AsyncSessionLocal, _reset_rls_bypass
+
+    user_id, org_id, token_role, token_version = _decode_access_token(credentials.credentials)
+    async with AsyncSessionLocal() as session:
+        await _reset_rls_bypass(session)
+        role = await _verify_session(session, user_id, org_id, token_role, token_version)
+    return CurrentUser(user_id=user_id, org_id=org_id, role=role)
 
 
 def require_admin(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
@@ -138,6 +207,7 @@ async def get_google_credentials(
 # ─── Annotated shorthands for route signatures ────────────────────────────────
 
 AuthUser = Annotated[CurrentUser, Depends(get_current_user)]
+SSEUser = Annotated[CurrentUser, Depends(get_current_user_sse)]
 AdminUser = Annotated[CurrentUser, Depends(require_admin)]
 MemberUser = Annotated[CurrentUser, Depends(require_member)]
 DB = Annotated[AsyncSession, Depends(get_db)]

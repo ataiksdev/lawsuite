@@ -9,6 +9,9 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { PLANS, formatNaira, planPrice, type PaidPlanId } from '@/lib/plans';
+import { registerPath } from '@/lib/intended-plan';
+import { SUPPORT_EMAIL, companyLine, whatsappLink } from '@/lib/contact';
 
 const FEATURES = [
   {
@@ -20,8 +23,8 @@ const FEATURES = [
   {
     kicker: 'Documents',
     title: 'Generate documents in minutes, not hours',
-    body: "Pick a template, fill in a few blanks, and Lawmate creates a properly formatted document — synced straight to your firm's Google Drive.",
-    meta: 'Google Drive-backed · Version history',
+    body: "Upload your firm's own templates once. Then fill in a few blanks and Lawmate creates a properly formatted document in your firm's Google Drive.",
+    meta: 'Your own templates · Google Drive-backed',
   },
   {
     kicker: 'Tasks',
@@ -38,8 +41,8 @@ const FEATURES = [
   {
     kicker: 'Invoicing',
     title: 'Bill properly, the first time',
-    body: 'Generate invoices with VAT and withholding tax handled correctly, issue a formal Bill of Charges, and collect payment online via Paystack.',
-    meta: 'VAT & WHT · Paystack payments',
+    body: 'Generate invoices with VAT and withholding tax handled correctly, issue a formal Bill of Charges, and record each payment as it comes in.',
+    meta: 'VAT & WHT · Payment tracking',
   },
   {
     kicker: 'Reports',
@@ -71,20 +74,20 @@ export function LandingPage() {
       {/* ── Navigation ── */}
       <header className="sticky top-0 z-50 bg-background border-b border-border">
         <div className="max-w-[1120px] mx-auto flex items-center gap-8 px-4 sm:px-8 py-4">
-          <span
-            className="flex items-center gap-2 text-xl font-semibold tracking-tight cursor-pointer mr-auto"
-            onClick={() => navigate('/')}
+          <a
+            href="#/"
+            className="flex items-center gap-2 text-xl font-semibold tracking-tight mr-auto"
           >
             <img src="/logo.svg" alt="" className="h-7 w-7" />
             Lawmate
-          </span>
+          </a>
 
           <nav className="hidden md:flex items-center gap-8 text-sm">
             <button onClick={() => scrollToSection('features')} className="text-foreground/80 hover:text-primary transition-colors">
               Features
             </button>
-            <button onClick={() => scrollToSection('impact')} className="text-foreground/80 hover:text-primary transition-colors">
-              Impact
+            <button onClick={() => scrollToSection('security')} className="text-foreground/80 hover:text-primary transition-colors">
+              Security
             </button>
             <button onClick={() => scrollToSection('pricing')} className="text-foreground/80 hover:text-primary transition-colors">
               Pricing
@@ -100,6 +103,7 @@ export function LandingPage() {
           <button
             className="md:hidden -m-2 p-2 text-foreground"
             aria-label="Toggle menu"
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
@@ -116,7 +120,7 @@ export function LandingPage() {
             >
               <div className="flex flex-col gap-1 p-4">
                 <button onClick={() => scrollToSection('features')} className="text-left py-2 text-sm">Features</button>
-                <button onClick={() => scrollToSection('impact')} className="text-left py-2 text-sm">Impact</button>
+                <button onClick={() => scrollToSection('security')} className="text-left py-2 text-sm">Security</button>
                 <button onClick={() => scrollToSection('pricing')} className="text-left py-2 text-sm">Pricing</button>
                 <div className="flex flex-col gap-2 pt-3 mt-2 border-t border-border">
                   <Button variant="secondary" className="w-full" onClick={() => navigate('/login')}>Sign In</Button>
@@ -175,8 +179,8 @@ export function LandingPage() {
                   <Badge>In Progress</Badge>
                 </div>
                 <div>
-                  <p className="text-base font-semibold text-foreground">Zenith Bank v. Adekunle Holdings</p>
-                  <p className="text-[12.5px] text-muted-foreground">Client: Zenith Bank Plc · LM/2026/014</p>
+                  <p className="text-base font-semibold text-foreground">Kestrel Capital v. Harbourline Finance</p>
+                  <p className="text-[12.5px] text-muted-foreground">Client: Kestrel Capital Plc · LM/2026/014</p>
                 </div>
                 <div className="h-px bg-border" />
                 <div className="flex items-center justify-between text-[12.5px] text-muted-foreground">
@@ -224,8 +228,8 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* ── Impact ── */}
-        <section id="impact" className="py-16 sm:py-20 border-t border-border grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
+        {/* ── Security ── */}
+        <section id="security" className="py-16 sm:py-20 border-t border-border grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">Built to be trusted with client work</span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">Control who sees what, and know who did what</h2>
@@ -247,10 +251,15 @@ export function LandingPage() {
           </div>
           <Card>
             <CardContent className="p-6 sm:p-8">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">What firms are looking for</p>
-              <p className="text-xl sm:text-2xl leading-snug text-foreground mt-2">
-                Less time chasing paperwork and payments, more time on the actual legal work — that&rsquo;s what firms tell us they want most, and it&rsquo;s what Lawmate is built around.
-              </p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Your data</p>
+              <ul className="flex flex-col gap-2 mt-3 text-sm text-muted-foreground">
+                <CheckItem>Stored with Supabase in the European Union (Ireland), and transferred out of Nigeria only as the NDPA permits.</CheckItem>
+                <CheckItem>Encrypted in transit and at rest. Each firm&rsquo;s records are kept apart from every other firm&rsquo;s.</CheckItem>
+                <CheckItem>Your firm owns its data. Close your account and we delete it within 30 days.</CheckItem>
+              </ul>
+              <a href="#/privacy" className="inline-block mt-4 text-sm font-medium text-primary hover:underline">
+                Read the Privacy Policy
+              </a>
             </CardContent>
           </Card>
         </section>
@@ -260,88 +269,72 @@ export function LandingPage() {
           <div className="max-w-xl mb-4">
             <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">Transparent pricing</span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">Plans tailored for every practice size</h2>
-            <p className="text-muted-foreground mt-2">Start free and scale as your firm grows. All plans include a 30-day free trial with full feature access.</p>
+            <p className="text-muted-foreground mt-2">Every new firm gets 30 days of every feature, with no card needed. After that, stay on Free or pick the plan that fits.</p>
           </div>
 
           <div className="inline-flex border border-border rounded-md overflow-hidden mb-10">
             <button
               className={cn('px-4 py-2.5 text-sm transition-colors', !annualBilling ? 'bg-primary text-primary-foreground' : 'hover:bg-accent hover:text-accent-foreground')}
+              aria-pressed={!annualBilling}
               onClick={() => setAnnualBilling(false)}
             >
               Monthly
             </button>
             <button
               className={cn('px-4 py-2.5 text-sm border-l border-border flex items-center gap-1.5 transition-colors', annualBilling ? 'bg-primary text-primary-foreground' : 'hover:bg-accent hover:text-accent-foreground')}
+              aria-pressed={annualBilling}
               onClick={() => setAnnualBilling(true)}
             >
               Annual <span className="text-[10px] opacity-80">2 months free</span>
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-            {/* Starter */}
-            <Card className="flex flex-col">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Starter</p>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground mt-1">
-                    Free <span className="text-[13px] font-normal text-muted-foreground">/ forever</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">Perfect for solo practitioners and independent legal consultants getting started.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>1 seat</CheckItem>
-                  <CheckItem>Up to 5 active matters</CheckItem>
-                  <CheckItem>Notes, tasks, calendar &amp; invoicing</CheckItem>
-                </ul>
-                <Button variant="secondary" className="w-full" onClick={() => navigate('/register')}>Get Started Free</Button>
-              </CardContent>
-            </Card>
-
-            {/* Professional */}
-            <Card className="flex flex-col shadow-[0_3px_10px_rgba(0,0,0,0.08)]">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Professional</p>
-                  <Badge>Most Popular</Badge>
-                </div>
-                <div>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground">
-                    {annualBilling ? '₦4,167' : '₦5,000'} <span className="text-[13px] font-normal text-muted-foreground">/ month</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">Built for growing law firms that need documents, reports and real invoicing.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>5 team members</CheckItem>
-                  <CheckItem>Unlimited active matters</CheckItem>
-                  <CheckItem>Google Drive &amp; Docs integration</CheckItem>
-                  <CheckItem>Activity reports</CheckItem>
-                  <CheckItem>Two-factor authentication</CheckItem>
-                </ul>
-                <Button className="w-full" onClick={() => navigate('/register')}>Start 30-Day Free Trial</Button>
-              </CardContent>
-            </Card>
-
-            {/* Agency */}
-            <Card className="flex flex-col">
-              <CardContent className="p-5 flex flex-col gap-4 flex-1">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Agency</p>
-                  <p className="text-[34px] font-semibold tabular-nums text-foreground mt-1">
-                    {annualBilling ? '₦16,667' : '₦20,000'} <span className="text-[13px] font-normal text-muted-foreground">/ month</span>
-                  </p>
-                  <p className="text-sm text-muted-foreground mt-2">For established corporate legal departments and large multi-partner practices.</p>
-                </div>
-                <ul className="flex flex-col gap-2 text-sm flex-1">
-                  <CheckItem>Unlimited team members</CheckItem>
-                  <CheckItem>Unlimited matters</CheckItem>
-                  <CheckItem>Everything in Professional</CheckItem>
-                  <CheckItem>Priority support</CheckItem>
-                </ul>
-                <Button variant="secondary" className="w-full" onClick={() => navigate('/register')}>Start 30-Day Free Trial</Button>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
+            {PLANS.map((plan) => {
+              const price = planPrice(plan, annualBilling ? 'annually' : 'monthly');
+              const isFree = plan.monthly_kobo === 0;
+              return (
+                <Card
+                  key={plan.id}
+                  className={cn('flex flex-col', plan.popular && 'shadow-[0_3px_10px_rgba(0,0,0,0.08)] border-primary/40')}
+                >
+                  <CardContent className="p-5 flex flex-col gap-4 flex-1">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">{plan.name}</p>
+                      {plan.popular && <Badge>Best for teams</Badge>}
+                    </div>
+                    <div>
+                      <p className="text-[30px] font-semibold tabular-nums text-foreground">
+                        {isFree ? 'Free' : price.label}{' '}
+                        <span className="text-[13px] font-normal text-muted-foreground">{isFree ? '/ forever' : price.per}</span>
+                      </p>
+                      {!isFree && annualBilling && (
+                        <p className="text-xs text-muted-foreground">Equal to {formatNaira(plan.annual_kobo / 12)} a month</p>
+                      )}
+                      <p className="text-sm text-muted-foreground mt-2">{plan.tagline}</p>
+                    </div>
+                    <ul className="flex flex-col gap-2 text-sm flex-1">
+                      {plan.highlights.map((item) => (
+                        <CheckItem key={item}>{item}</CheckItem>
+                      ))}
+                    </ul>
+                    <Button
+                      variant={plan.popular ? 'default' : 'secondary'}
+                      className="w-full"
+                      onClick={() => navigate(isFree ? '/register' : registerPath(plan.id as PaidPlanId, annualBilling ? 'annually' : 'monthly'))}
+                    >
+                      {isFree ? 'Get Started Free' : 'Start 30-Day Free Trial'}
+                    </Button>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
+          <p className="text-sm text-muted-foreground mt-6 max-w-3xl">
+            If your trial ends without a plan, your firm moves to Free (1 seat, 5 active matters). Nothing is deleted, and you can upgrade at any time.
+            Questions about plans, or need more than 25 seats? Email{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-primary hover:underline">{SUPPORT_EMAIL}</a>.
+          </p>
         </section>
 
         {/* ── CTA band ── */}
@@ -357,18 +350,32 @@ export function LandingPage() {
 
         {/* ── Footer ── */}
         <footer className="border-t border-border py-8 flex flex-col md:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
-          <span className="flex items-center gap-2 text-base font-semibold text-foreground cursor-pointer" onClick={() => navigate('/')}>
+          <a href="#/" className="flex items-center gap-2 text-base font-semibold text-foreground">
             <img src="/logo.svg" alt="" className="h-5 w-5" />
             Lawmate
-          </span>
+          </a>
           <nav className="flex flex-wrap justify-center gap-6">
             <button onClick={() => scrollToSection('features')} className="hover:text-primary transition-colors">Features</button>
-            <button onClick={() => scrollToSection('impact')} className="hover:text-primary transition-colors">Impact</button>
+            <button onClick={() => scrollToSection('security')} className="hover:text-primary transition-colors">Security</button>
             <button onClick={() => scrollToSection('pricing')} className="hover:text-primary transition-colors">Pricing</button>
-            <a href="#privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
-            <a href="#terms" className="hover:text-primary transition-colors">Terms of Service</a>
+            <a href="#/privacy" className="hover:text-primary transition-colors">Privacy Policy</a>
+            <a href="#/terms" className="hover:text-primary transition-colors">Terms of Service</a>
           </nav>
-          <span>&copy; {new Date().getFullYear()} Lawmate. All rights reserved.</span>
+          <div className="flex flex-col items-center md:items-end gap-1 text-center md:text-right">
+            <span>
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-primary transition-colors">{SUPPORT_EMAIL}</a>
+              {whatsappLink() && (
+                <>
+                  {' · '}
+                  <a href={whatsappLink() ?? undefined} target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">
+                    WhatsApp
+                  </a>
+                </>
+              )}
+            </span>
+            <span>{companyLine()}</span>
+            <span>&copy; {new Date().getFullYear()} Lawmate. All rights reserved.</span>
+          </div>
         </footer>
       </div>
     </div>

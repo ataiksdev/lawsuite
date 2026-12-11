@@ -6,14 +6,14 @@ REGISTER = {
     "org_name": "Payment Test Firm",
     "full_name": "Kemi Afolabi",
     "email": "kemi@paytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 OTHER_REGISTER = {
     "org_name": "Other Payment Firm",
     "full_name": "Ngozi Chukwu",
     "email": "ngozi@otherpaytest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -129,12 +129,8 @@ async def test_two_orgs_can_reuse_the_same_reference_string(client: AsyncClient)
     }
     payload_b = {**payload_a, "invoice_id": invoice_id_b}
 
-    resp_a = await client.post(
-        "/invoice-payments", json=payload_a, headers={"Authorization": f"Bearer {token_a}"}
-    )
-    resp_b = await client.post(
-        "/invoice-payments", json=payload_b, headers={"Authorization": f"Bearer {token_b}"}
-    )
+    resp_a = await client.post("/invoice-payments", json=payload_a, headers={"Authorization": f"Bearer {token_a}"})
+    resp_b = await client.post("/invoice-payments", json=payload_b, headers={"Authorization": f"Bearer {token_b}"})
     assert resp_a.status_code == 201
     assert resp_b.status_code == 201
     assert resp_a.json()["id"] != resp_b.json()["id"]
@@ -202,8 +198,6 @@ async def test_activity_log_created_per_matter(client: AsyncClient, db_session):
         headers=headers,
     )
 
-    result = await db_session.execute(
-        select(ActivityLog).where(ActivityLog.event_type == "invoice_payment_recorded")
-    )
+    result = await db_session.execute(select(ActivityLog).where(ActivityLog.event_type == "invoice_payment_recorded"))
     entries = result.scalars().all()
     assert len(entries) == 1

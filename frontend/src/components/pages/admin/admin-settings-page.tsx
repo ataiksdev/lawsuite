@@ -33,20 +33,29 @@ interface OrgDetails {
   tin?: string | null;
   vat_reg_no?: string | null;
   logo_url?: string | null;
+  letterhead_url?: string | null;
   address?: string | null;
   phone?: string | null;
   website?: string | null;
+  bank_name?: string | null;
+  bank_account_name?: string | null;
+  bank_account_number?: string | null;
+  invoice_terms?: string | null;
+  brand_color?: string | null;
 }
+
+const DEFAULT_BRAND_COLOR = '#1f3a5f';
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const LOGO_MAX_BYTES = 5 * 1024 * 1024;
 
-async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
-  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-  const token = localStorage.getItem('lawsuite_access_token');
+async function uploadOrganisationImage(file: File, kind: 'logo' | 'letterhead'): Promise<OrgDetails> {
+  const BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api';
+  const token = apiClient.getAccessToken();
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch(`${BASE_URL}/auth/organisation/logo`, {
+  const response = await fetch(`${BASE_URL}/auth/organisation/${kind}`, {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     body: formData,
@@ -54,25 +63,13 @@ async function uploadOrganisationLogo(file: File): Promise<OrgDetails> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new ApiClientError(response.status, body?.detail || 'Unable to upload logo.');
+    throw new ApiClientError(response.status, body?.detail || `Unable to upload ${kind}.`);
   }
   return response.json() as Promise<OrgDetails>;
 }
 
 export function AdminSettingsPage() {
-  const { user, organisation, setOrganisation } = useAuthStore();
-  const [orgDetails, setOrgDetails] = useState<OrgDetails | null>(null);
-  const [orgName, setOrgName] = useState('');
-  const [orgTin, setOrgTin] = useState('');
-  const [orgVatRegNo, setOrgVatRegNo] = useState('');
-  const [orgAddress, setOrgAddress] = useState('');
-  const [orgPhone, setOrgPhone] = useState('');
-  const [orgWebsite, setOrgWebsite] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const [error, setError] = useState('');
-  const logoInputRef = useRef<HTMLInputElement>(null);
+  const user = useAuthStore((s) => s.user);
 
   // Only admins should see this page
   if (user?.role !== UserRole.ADMIN) {
@@ -84,6 +81,33 @@ export function AdminSettingsPage() {
       </div>
     );
   }
+
+  return <AdminSettingsContent />;
+}
+
+// Hooks live here so they always run in the same order; the role check above
+// used to return early in the middle of them.
+function AdminSettingsContent() {
+  const { organisation, setOrganisation } = useAuthStore();
+  const [orgDetails, setOrgDetails] = useState<OrgDetails | null>(null);
+  const [orgName, setOrgName] = useState('');
+  const [orgTin, setOrgTin] = useState('');
+  const [orgVatRegNo, setOrgVatRegNo] = useState('');
+  const [orgAddress, setOrgAddress] = useState('');
+  const [orgPhone, setOrgPhone] = useState('');
+  const [orgWebsite, setOrgWebsite] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [bankAccountName, setBankAccountName] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [invoiceTerms, setInvoiceTerms] = useState('');
+  const [brandColor, setBrandColor] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isUploadingLetterhead, setIsUploadingLetterhead] = useState(false);
+  const letterheadInputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -97,6 +121,11 @@ export function AdminSettingsPage() {
         setOrgAddress(data.address || '');
         setOrgPhone(data.phone || '');
         setOrgWebsite(data.website || '');
+        setBankName(data.bank_name || '');
+        setBankAccountName(data.bank_account_name || '');
+        setBankAccountNumber(data.bank_account_number || '');
+        setInvoiceTerms(data.invoice_terms || '');
+        setBrandColor(data.brand_color || '');
       } catch {
         // Use store data as fallback
         if (organisation) {
@@ -115,7 +144,12 @@ export function AdminSettingsPage() {
     orgVatRegNo.trim() !== (orgDetails?.vat_reg_no ?? '') ||
     orgAddress.trim() !== (orgDetails?.address ?? '') ||
     orgPhone.trim() !== (orgDetails?.phone ?? '') ||
-    orgWebsite.trim() !== (orgDetails?.website ?? '');
+    orgWebsite.trim() !== (orgDetails?.website ?? '') ||
+    bankName.trim() !== (orgDetails?.bank_name ?? '') ||
+    bankAccountName.trim() !== (orgDetails?.bank_account_name ?? '') ||
+    bankAccountNumber.trim() !== (orgDetails?.bank_account_number ?? '') ||
+    invoiceTerms.trim() !== (orgDetails?.invoice_terms ?? '') ||
+    brandColor.trim().toLowerCase() !== (orgDetails?.brand_color ?? '');
 
   const applyUpdatedOrg = (updated: OrgDetails) => {
     setOrgDetails(updated);
@@ -125,6 +159,11 @@ export function AdminSettingsPage() {
     setOrgAddress(updated.address || '');
     setOrgPhone(updated.phone || '');
     setOrgWebsite(updated.website || '');
+    setBankName(updated.bank_name || '');
+    setBankAccountName(updated.bank_account_name || '');
+    setBankAccountNumber(updated.bank_account_number || '');
+    setInvoiceTerms(updated.invoice_terms || '');
+    setBrandColor(updated.brand_color || '');
     // Update the auth store so the sidebar name/logo refresh immediately
     if (organisation) {
       setOrganisation({
@@ -149,6 +188,15 @@ export function AdminSettingsPage() {
       toast.info('No changes to save.');
       return;
     }
+    const account = bankAccountNumber.replace(/\s/g, '');
+    if (account && !/^\d{6,20}$/.test(account)) {
+      toast.error('Account number must contain digits only (NUBAN is 10 digits).');
+      return;
+    }
+    if (brandColor.trim() && !HEX_COLOR.test(brandColor.trim())) {
+      toast.error('Brand colour must be a hex colour such as #1f3a5f.');
+      return;
+    }
     setIsSaving(true);
     setError('');
     try {
@@ -159,6 +207,12 @@ export function AdminSettingsPage() {
         address: orgAddress.trim() || undefined,
         phone: orgPhone.trim() || undefined,
         website: orgWebsite.trim() || undefined,
+        // Empty strings clear these fields on the server.
+        bank_name: bankName.trim(),
+        bank_account_name: bankAccountName.trim(),
+        bank_account_number: account,
+        invoice_terms: invoiceTerms.trim(),
+        brand_color: brandColor.trim().toLowerCase(),
       });
       applyUpdatedOrg(updated);
       toast.success('Organisation details updated.');
@@ -187,7 +241,7 @@ export function AdminSettingsPage() {
 
     setIsUploadingLogo(true);
     try {
-      const updated = await uploadOrganisationLogo(file);
+      const updated = await uploadOrganisationImage(file, 'logo');
       applyUpdatedOrg(updated);
       toast.success('Logo updated.');
     } catch (err) {
@@ -195,6 +249,43 @@ export function AdminSettingsPage() {
       toast.error(msg);
     } finally {
       setIsUploadingLogo(false);
+    }
+  };
+
+  const handleLetterheadFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) {
+      toast.error('Letterhead must be a PNG or JPEG image.');
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      toast.error('Letterhead must be under 5 MB.');
+      return;
+    }
+    setIsUploadingLetterhead(true);
+    try {
+      const updated = await uploadOrganisationImage(file, 'letterhead');
+      applyUpdatedOrg(updated);
+      toast.success('Letterhead updated. New invoices will use it.');
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.detail : 'Unable to upload letterhead.');
+    } finally {
+      setIsUploadingLetterhead(false);
+    }
+  };
+
+  const handleRemoveLetterhead = async () => {
+    setIsUploadingLetterhead(true);
+    try {
+      const updated = await apiClient.delete<OrgDetails>('/auth/organisation/letterhead');
+      applyUpdatedOrg(updated);
+      toast.success('Letterhead removed. Invoices use the standard header.');
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.detail : 'Unable to remove letterhead.');
+    } finally {
+      setIsUploadingLetterhead(false);
     }
   };
 
@@ -265,6 +356,54 @@ export function AdminSettingsPage() {
                   </div>
                   <p className="text-xs text-slate-400">PNG or JPEG, up to 5 MB. Shown in the sidebar and on invoices.</p>
                 </div>
+              </div>
+
+              {/* Invoice letterhead */}
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Invoice Letterhead</Label>
+                {orgDetails?.letterhead_url && (
+                  <div className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700">
+                    <img src={orgDetails.letterhead_url} alt="Invoice letterhead" className="w-full object-contain" />
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={letterheadInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    className="hidden"
+                    onChange={handleLetterheadFileChange}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingLetterhead}
+                    onClick={() => letterheadInputRef.current?.click()}
+                  >
+                    {isUploadingLetterhead ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="mr-1.5 h-3.5 w-3.5" />
+                    )}
+                    {orgDetails?.letterhead_url ? 'Replace Letterhead' : 'Upload Letterhead'}
+                  </Button>
+                  {orgDetails?.letterhead_url && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isUploadingLetterhead}
+                      onClick={handleRemoveLetterhead}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Optional. A wide image of the top of your letterhead (about 2400 × 500 px works well). When set, it
+                  replaces the header band on every invoice.
+                </p>
               </div>
 
               <Separator />
@@ -382,6 +521,100 @@ export function AdminSettingsPage() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">Printed on the header of every invoice PDF.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Payment Details
+                </Label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="org-bank-name">Bank</Label>
+                    <Input
+                      id="org-bank-name"
+                      value={bankName}
+                      onChange={(e) => setBankName(e.target.value)}
+                      placeholder="e.g. Zenith Bank"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="org-bank-account-number">Account Number</Label>
+                    <Input
+                      id="org-bank-account-number"
+                      inputMode="numeric"
+                      value={bankAccountNumber}
+                      onChange={(e) => {
+                        setBankAccountNumber(e.target.value);
+                        if (error) setError('');
+                      }}
+                      placeholder="10-digit NUBAN"
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="org-bank-account-name">Account Name</Label>
+                    <Input
+                      id="org-bank-account-name"
+                      value={bankAccountName}
+                      onChange={(e) => setBankAccountName(e.target.value)}
+                      placeholder={orgName || 'Defaults to your firm name'}
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Shown in the &ldquo;How to pay&rdquo; box on every invoice, with the invoice number as the transfer
+                  reference.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="org-invoice-terms" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Invoice Terms
+                </Label>
+                <Textarea
+                  id="org-invoice-terms"
+                  value={invoiceTerms}
+                  onChange={(e) => setInvoiceTerms(e.target.value)}
+                  placeholder="e.g. Payment is due within 14 days of the invoice date. Please quote the invoice number as your transfer reference."
+                  rows={3}
+                  maxLength={2000}
+                />
+                <p className="text-xs text-slate-400">Printed under Notes &amp; Terms on every invoice.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="org-brand-color" className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Brand Colour
+                </Label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    aria-label="Pick brand colour"
+                    value={HEX_COLOR.test(brandColor.trim()) ? brandColor.trim() : DEFAULT_BRAND_COLOR}
+                    onChange={(e) => {
+                      setBrandColor(e.target.value);
+                      if (error) setError('');
+                    }}
+                    className="h-9 w-12 cursor-pointer rounded border border-slate-200 bg-transparent p-0.5 dark:border-slate-700"
+                  />
+                  <Input
+                    id="org-brand-color"
+                    value={brandColor}
+                    onChange={(e) => {
+                      setBrandColor(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder={DEFAULT_BRAND_COLOR}
+                    className="max-w-[9rem] font-mono"
+                  />
+                  {brandColor && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setBrandColor('')}>
+                      Use default
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-slate-400">
+                  Accent colour for the invoice header, table and balance box. Leave empty for the default navy.
+                </p>
               </div>
 
               <div className="flex justify-end">

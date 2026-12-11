@@ -9,6 +9,7 @@
 
 'use client';
 
+import { planName } from '@/lib/plans';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
@@ -108,12 +109,14 @@ function planBadge(plan: string, trialActive: boolean) {
     );
   const map: Record<string, string> = {
     free: 'border-slate-200 bg-slate-50 text-slate-600',
+    solo: 'border-teal-200 bg-teal-50 text-teal-700',
     pro: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    firm: 'border-sky-200 bg-sky-50 text-sky-700',
     agency: 'border-amber-200 bg-amber-50 text-amber-700',
   };
   return (
     <Badge className={cn('border text-xs font-semibold', map[plan] ?? map.free)}>
-      {plan.charAt(0).toUpperCase() + plan.slice(1)}
+      {planName(plan)}
     </Badge>
   );
 }
@@ -191,7 +194,7 @@ function OrgDetailSheet({
   const [error, setError] = useState('');
 
   // Action states
-  const [planValue, setPlanValue] = useState<'free' | 'pro' | 'agency'>('free');
+  const [planValue, setPlanValue] = useState<'free' | 'solo' | 'pro' | 'firm' | 'agency'>('free');
   const [planReason, setPlanReason] = useState('');
   const [savingPlan, setSavingPlan] = useState(false);
   const [extendDays, setExtendDays] = useState('14');
@@ -208,7 +211,7 @@ function OrgDetailSheet({
     getPlatformOrg(orgId)
       .then((d) => {
         setDetail(d);
-        setPlanValue(d.plan as 'free' | 'pro' | 'agency');
+        setPlanValue(d.plan as 'free' | 'solo' | 'pro' | 'firm' | 'agency');
         setFeatureFlags(d.feature_flags ?? {});
       })
       .catch((err) => {
@@ -365,14 +368,16 @@ function OrgDetailSheet({
               <div className="space-y-3">
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Override Plan</p>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Select value={planValue} onValueChange={(v) => setPlanValue(v as 'free' | 'pro' | 'agency')}>
+                  <Select value={planValue} onValueChange={(v) => setPlanValue(v as 'free' | 'solo' | 'pro' | 'firm' | 'agency')}>
                     <SelectTrigger className="sm:w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="free">Free</SelectItem>
-                      <SelectItem value="pro">Pro</SelectItem>
-                      <SelectItem value="agency">Agency</SelectItem>
+                      <SelectItem value="solo">Solo</SelectItem>
+                      <SelectItem value="pro">Professional</SelectItem>
+                      <SelectItem value="firm">Firm</SelectItem>
+                      <SelectItem value="agency">Chambers</SelectItem>
                     </SelectContent>
                   </Select>
                   <Input
@@ -871,7 +876,7 @@ export function PlatformAdminPage() {
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <Button variant="ghost" size="icon" aria-label="More actions" className="h-8 w-8">
                                 <MoreHorizontal className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>

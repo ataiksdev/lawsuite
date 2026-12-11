@@ -5,7 +5,8 @@ import uuid
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import select
 
-from app.core.deps import ScopedDB, AuthUser, MemberUser, GoogleCreds
+from app.core.config import settings
+from app.core.deps import AuthUser, GoogleCreds, MemberUser, ScopedDB
 from app.models.matter import MatterStatus
 from app.models.matter_document import MatterEmail
 from app.schemas.matter import (
@@ -284,6 +285,15 @@ async def create_drive_folder(
 # ─── Phase 8: Gmail thread linking ────────────────────────────────────────────
 
 
+def _require_gmail_enabled() -> None:
+    """Gmail needs restricted Google scopes; it stays off until GMAIL_ENABLED is set."""
+    if not settings.gmail_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Linking Gmail threads is not available yet.",
+        )
+
+
 @router.post("/{matter_id}/emails", response_model=dict, status_code=status.HTTP_201_CREATED)
 async def link_email_thread(
     matter_id: uuid.UUID,
@@ -297,6 +307,7 @@ async def link_email_thread(
     Fetches thread subject + snippet from Gmail API and stores the reference.
     Logs an email_linked activity entry.
     """
+    _require_gmail_enabled()
 
     await BillingService(db).check_feature_access(current_user.org_id, "drive_integration")
 
@@ -418,6 +429,7 @@ async def list_recent_inbox(
     Optionally filter by search query (Gmail query syntax).
     Requires Google Workspace to be connected.
     """
+    _require_gmail_enabled()
 
     await BillingService(db).check_feature_access(current_user.org_id, "drive_integration")
 

@@ -2,9 +2,10 @@
 import asyncio
 import html as _html
 import smtplib
-import resend
 from email.mime.text import MIMEText
 from pathlib import Path
+
+import resend
 
 from app.core.config import settings
 
@@ -99,6 +100,7 @@ async def _send(*, to: str, subject: str, html: str) -> None:
 # Invite email
 # ---------------------------------------------------------------------------
 
+
 async def send_invite_email(
     *,
     to: str,
@@ -133,6 +135,7 @@ async def send_invite_email(
 # Password reset email
 # ---------------------------------------------------------------------------
 
+
 async def send_password_reset_email(
     *,
     to: str,
@@ -160,6 +163,7 @@ async def send_password_reset_email(
 # ---------------------------------------------------------------------------
 # Matter update email
 # ---------------------------------------------------------------------------
+
 
 async def send_matter_update_email(
     *,
@@ -192,6 +196,7 @@ async def send_matter_update_email(
 # ---------------------------------------------------------------------------
 # Task assigned email
 # ---------------------------------------------------------------------------
+
 
 async def send_task_assigned_email(
     *,
@@ -226,6 +231,7 @@ async def send_task_assigned_email(
 # ---------------------------------------------------------------------------
 # Document shared email
 # ---------------------------------------------------------------------------
+
 
 async def send_document_shared_email(
     *,
@@ -263,6 +269,7 @@ async def send_document_shared_email(
 # Task due soon email
 # ---------------------------------------------------------------------------
 
+
 async def send_task_due_soon_email(
     *,
     to: str,
@@ -298,6 +305,7 @@ async def send_task_due_soon_email(
 # ---------------------------------------------------------------------------
 # Calendar event due-soon email
 # ---------------------------------------------------------------------------
+
 
 async def send_calendar_event_due_email(
     *,
@@ -336,6 +344,7 @@ async def send_calendar_event_due_email(
 # ---------------------------------------------------------------------------
 # Weekly digest email
 # ---------------------------------------------------------------------------
+
 
 def _digest_section(title: str, tasks: list[dict]) -> str:
     """
@@ -396,3 +405,77 @@ async def send_weekly_digest_email(
         print(f"[EMAIL] Weekly digest sent to {to}")
     except Exception as e:
         print(f"[EMAIL ERROR] Failed to send weekly digest email to {to}: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Billing emails
+# ---------------------------------------------------------------------------
+
+
+async def send_payment_failed_email(
+    *,
+    to: str,
+    name: str,
+    org_name: str,
+    plan_name: str,
+    grace_ends: str,
+    billing_url: str,
+) -> None:
+    if not _is_configured():
+        print(f"[EMAIL] No email backend configured — skipping payment failed email to {to}")
+        return
+    html = _render(
+        "payment_failed.html",
+        name=name or to,
+        org_name=org_name,
+        plan_name=plan_name,
+        grace_ends=grace_ends,
+        billing_url=billing_url,
+    )
+    try:
+        await _send(to=to, subject=f"Action needed: your {plan_name} plan payment failed", html=html)
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send payment failed email to {to}: {e}")
+
+
+async def send_trial_ending_email(
+    *,
+    to: str,
+    name: str,
+    org_name: str,
+    days_left: int,
+    trial_ends: str,
+    billing_url: str,
+) -> None:
+    if not _is_configured():
+        print(f"[EMAIL] No email backend configured — skipping trial ending email to {to}")
+        return
+    days_text = "1 day" if days_left == 1 else f"{days_left} days"
+    html = _render(
+        "trial_ending.html",
+        name=name or to,
+        org_name=org_name,
+        days_left=days_text,
+        trial_ends=trial_ends,
+        billing_url=billing_url,
+    )
+    try:
+        await _send(to=to, subject=f"Your Lawmate trial ends in {days_text}", html=html)
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send trial ending email to {to}: {e}")
+
+
+# ---------------------------------------------------------------------------
+# Report ready (sent from Lawmate's own address, not the firm's Gmail)
+# ---------------------------------------------------------------------------
+
+
+async def send_report_ready_email(*, to: str, title: str, doc_url: str) -> None:
+    if not _is_configured():
+        print(f"[EMAIL] No email backend configured — skipping report email to {to}")
+        return
+    html = _render("report_ready.html", title=title, doc_url=doc_url)
+    try:
+        await _send(to=to, subject=f"Lawmate: {title}", html=html)
+    except Exception as e:
+        print(f"[EMAIL ERROR] Failed to send report email to {to}: {e}")

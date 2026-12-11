@@ -18,7 +18,6 @@ import { UserRole } from './types';
 
 interface BackendTokenResponse {
   access_token: string;
-  refresh_token: string;
   token_type: string;
   expires_in: number;
 }
@@ -28,7 +27,6 @@ interface BackendLoginResponse {
   mfa_required: boolean;
   // Present when mfa_required === false
   access_token?: string;
-  refresh_token?: string;
   token_type?: string;
   expires_in?: number;
   // Present when mfa_required === true
@@ -49,12 +47,14 @@ interface BackendAuthOrganisation {
   id: string;
   name: string;
   slug: string;
-  plan: 'free' | 'pro' | 'agency';
+  plan: 'free' | 'solo' | 'pro' | 'firm' | 'agency';
   is_active: boolean;
   logo_url?: string | null;
   address?: string | null;
   phone?: string | null;
   website?: string | null;
+  tin?: string | null;
+  vat_reg_no?: string | null;
   created_at: string;
 }
 
@@ -104,6 +104,8 @@ function mapBackendOrganisation(org: BackendAuthOrganisation): OrgResponse {
     address: org.address ?? undefined,
     phone: org.phone ?? undefined,
     website: org.website ?? undefined,
+    tin: org.tin ?? undefined,
+    vat_reg_no: org.vat_reg_no ?? undefined,
     created_at: org.created_at,
   };
 }
@@ -137,9 +139,9 @@ interface AuthState {
   completeMfaLogin: (code: string) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
   acceptInvite: (token: string, password?: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshAuth: () => Promise<void>;
-  loadFromStorage: () => void;
+  loadFromStorage: () => Promise<void>;
   clearError: () => void;
   setUser: (user: UserResponse) => void;
   setOrganisation: (org: OrgResponse) => void;
@@ -191,11 +193,11 @@ export const useAuthStore = create<AuthState>()(
           }
 
           // No MFA — complete login immediately
-          if (!data.access_token || !data.refresh_token) {
+          if (!data.access_token) {
             throw new Error('Incomplete token response from server');
           }
 
-          apiClient.setTokens(data.access_token, data.refresh_token);
+          apiClient.setAccessToken(data.access_token);
           if (typeof window !== 'undefined') localStorage.removeItem('lawsuite_demo_mode');
 
           const [user, organisation] = await Promise.all([
@@ -232,7 +234,7 @@ export const useAuthStore = create<AuthState>()(
             mfaPending: false,
             mfaToken: null,
           });
-          apiClient.clearTokens();
+          void apiClient.logout();
           toast.error(message);
           throw error;
         }
@@ -252,7 +254,7 @@ export const useAuthStore = create<AuthState>()(
             { skipAuth: true }
           );
 
-          apiClient.setTokens(data.access_token, data.refresh_token);
+          apiClient.setAccessToken(data.access_token);
 
           const [user, organisation] = await Promise.all([
             apiClient.get<BackendAuthUser>('/auth/me'),
@@ -294,10 +296,7 @@ export const useAuthStore = create<AuthState>()(
             password: data.password,
           });
 
-          apiClient.setTokens(
-            response.tokens.access_token,
-            response.tokens.refresh_token
-          );
+          apiClient.setAccessToken(response.tokens.access_token);
 
           set({
             user: mapBackendUser(response.user),
@@ -331,7 +330,7 @@ export const useAuthStore = create<AuthState>()(
             { skipAuth: true }
           );
 
-          apiClient.setTokens(tokens.access_token, tokens.refresh_token);
+          apiClient.setAccessToken(tokens.access_token);
 
           const [user, organisation] = await Promise.all([
             apiClient.get<BackendAuthUser>('/auth/me'),
@@ -361,14 +360,14 @@ export const useAuthStore = create<AuthState>()(
             organisation: null,
             isAuthenticated: false,
           });
-          apiClient.clearTokens();
+          void apiClient.logout();
           toast.error(message);
           throw error;
         }
       },
 
-      logout: () => {
-        apiClient.clearTokens();
+      logout: async () => {
+        await apiClient.logout();
         if (typeof window !== 'undefined') localStorage.removeItem('lawsuite_demo_mode');
         set({
           user: null,
@@ -403,7 +402,7 @@ export const useAuthStore = create<AuthState>()(
           });
         } catch (error) {
           if (error instanceof UnauthorizedError) {
-            apiClient.clearTokens();
+            void apiClient.logout();
             set({
               user: null,
               organisation: null,
@@ -413,12 +412,20 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      loadFromStorage: () => {
-        const token = apiClient.getAccessToken();
-        if (token) {
-          set({ isAuthenticated: true, isLoading: true });
-          get().refreshAuth();
+      // Called once on app boot (see app/page.tsx). The access token never
+      // survives a page reload (it's memory-only) — this silently exchanges
+      // the httpOnly refresh cookie for a new one via /auth/refresh, then
+      // loads the user/org if that succeeded.
+      loadFromStorage: async () => {
+        set({ isLoading: true });
+        const ok = await apiClient.hydrateSession();
+        if (!ok) {
+          set({ isAuthenticated: false, user: null, organisation: null, isLoading: false });
+          return;
         }
+        set({ isAuthenticated: true });
+        await get().refreshAuth();
+        set({ isLoading: false });
       },
 
       clearError: () => set({ error: null }),
@@ -440,7 +447,7 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true, error: null });
         try {
           const tokens = await apiClient.post<BackendTokenResponse>('/auth/switch-org', { org_id: orgId });
-          apiClient.setTokens(tokens.access_token, tokens.refresh_token);
+          apiClient.setAccessToken(tokens.access_token);
 
           const [user, organisation, orgs] = await Promise.all([
             apiClient.get<BackendAuthUser>('/auth/me'),

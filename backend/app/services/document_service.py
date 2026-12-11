@@ -183,7 +183,10 @@ class DocumentService:
         await self.db.commit()
 
         await self._notify_document_shared(
-            matter, org_id, user_id, doc.name,
+            matter,
+            org_id,
+            user_id,
+            doc.name,
             title=f'New document added: "{doc.name}"',
             version_label="",
         )
@@ -243,7 +246,10 @@ class DocumentService:
         await self.db.commit()
 
         await self._notify_document_shared(
-            matter, org_id, user_id, doc.name,
+            matter,
+            org_id,
+            user_id,
+            doc.name,
             title=f'New version added: "{doc.name}"',
             version_label=f" ({data.label})" if data.label else " (new version)",
         )

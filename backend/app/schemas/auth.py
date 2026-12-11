@@ -2,7 +2,18 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, PrivateAttr, field_validator
+
+
+def _validate_password_strength(v: str) -> str:
+    if not any(c.isupper() for c in v):
+        raise ValueError("Password must contain at least one uppercase letter")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("Password must contain at least one digit")
+    if not any(not c.isalnum() for c in v):
+        raise ValueError("Password must contain at least one special character")
+    return v
+
 
 # ─── Register ────────────────────────────────────────────────────────────────
 
@@ -16,11 +27,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
     @field_validator("org_name")
     @classmethod
@@ -37,17 +44,25 @@ class LoginRequest(BaseModel):
 
 
 class TokenResponse(BaseModel):
+    """
+    Deliberately has no refresh_token field — it must never appear in a
+    JSON body. Refresh tokens travel only as an httpOnly cookie, set
+    directly on the Response by app.core.security.set_refresh_cookie.
+
+    The one exception is a native (non-browser) client such as the desktop
+    app's cloud sync, which has no cookie jar: the API layer copies
+    `refresh_token` (a private attribute, never serialised on its own) into
+    the body for those only. See app.core.security.is_native_client.
+    """
+
     access_token: str
-    refresh_token: str
     token_type: str = "bearer"
     expires_in: int
+    _refresh_token: str | None = PrivateAttr(default=None)
 
-
-# ─── Refresh ─────────────────────────────────────────────────────────────────
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
+    @property
+    def refresh_token(self) -> str | None:
+        return self._refresh_token
 
 
 # ─── Invite ──────────────────────────────────────────────────────────────────
@@ -69,11 +84,7 @@ class AcceptInviteRequest(BaseModel):
     def password_strength(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
 
 
 # ─── Member management ────────────────────────────────────────────────────────
@@ -115,13 +126,11 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
+
 
 # ─── Password reset ──────────────────────────────────────────────────────────
+
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
@@ -134,11 +143,8 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_strength(cls, v: str) -> str:
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one digit")
-        return v
+        return _validate_password_strength(v)
+
 
 # ─── Organisation management ─────────────────────────────────────────────────
 
@@ -150,6 +156,13 @@ class UpdateOrgRequest(BaseModel):
     address: str | None = None
     phone: str | None = Field(None, max_length=50)
     website: str | None = Field(None, max_length=255)
+    bank_name: str | None = Field(None, max_length=100)
+    bank_account_name: str | None = Field(None, max_length=255)
+    # Empty string clears the field; otherwise digits only (NUBAN is 10).
+    bank_account_number: str | None = Field(None, pattern=r"^(\d{6,20})?$")
+    invoice_terms: str | None = Field(None, max_length=2000)
+    # Empty string clears the field (back to the Lawmate default colour).
+    brand_color: str | None = Field(None, pattern=r"^(#[0-9a-fA-F]{6})?$")
 
 
 # ─── Responses ───────────────────────────────────────────────────────────────
@@ -189,9 +202,15 @@ class OrgResponse(BaseModel):
     tin: str | None = None
     vat_reg_no: str | None = None
     logo_url: str | None = None
+    letterhead_url: str | None = None
     address: str | None = None
     phone: str | None = None
     website: str | None = None
+    bank_name: str | None = None
+    bank_account_name: str | None = None
+    bank_account_number: str | None = None
+    invoice_terms: str | None = None
+    brand_color: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

@@ -17,6 +17,7 @@ import { UnauthenticatedLayout } from './unauthenticated-layout';
 import { useAuthStore } from '@/lib/auth-store';
 import { navigate } from '@/lib/router';
 import apiClient, { ApiClientError } from '@/lib/api-client';
+import { LegalNotice } from '@/components/legal/legal-notice';
 
 interface BackendAuthUser {
   id: string;
@@ -32,7 +33,7 @@ interface BackendAuthOrganisation {
   id: string;
   name: string;
   slug: string;
-  plan: 'free' | 'pro' | 'agency';
+  plan: 'free' | 'solo' | 'pro' | 'firm' | 'agency';
   is_active: boolean;
   created_at: string;
 }
@@ -42,7 +43,6 @@ interface CompleteSignupResponse {
   organisation: BackendAuthOrganisation;
   tokens: {
     access_token: string;
-    refresh_token: string;
     token_type: string;
     expires_in: number;
   };
@@ -87,8 +87,9 @@ export function OnboardingPage() {
         { skipAuth: true }
       );
 
-      // Store tokens and load into auth store
-      apiClient.setTokens(response.tokens.access_token, response.tokens.refresh_token);
+      // Store the access token and load into auth store — refresh token
+      // arrived as an httpOnly cookie on this same response.
+      apiClient.setAccessToken(response.tokens.access_token);
       await useAuthStore.getState().refreshAuth();
 
       toast.success(`Welcome to Lawmate! "${trimmed}" is all set.`, {
@@ -151,7 +152,7 @@ export function OnboardingPage() {
             </div>
 
             <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-300">
-              🎉 Your account comes with a <strong>30-day free trial</strong> — full access to all Pro features, no credit card required.
+              🎉 Your account comes with a <strong>30-day free trial</strong> — full access to the paid features, no credit card required.
             </div>
 
             <Button
@@ -171,6 +172,8 @@ export function OnboardingPage() {
                 </>
               )}
             </Button>
+
+            <LegalNotice action="creating your workspace" />
           </form>
         </CardContent>
       </Card>

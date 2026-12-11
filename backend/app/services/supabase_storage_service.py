@@ -8,6 +8,7 @@ Used for organisation logo uploads only. Independent of the app's primary
 Postgres connection (DATABASE_URL) — this only needs a Supabase project's
 Storage API to be reachable, regardless of where the main DB is hosted.
 """
+
 import time
 import uuid
 
@@ -31,7 +32,9 @@ class SupabaseStorageService:
             "apikey": settings.supabase_service_role_key,
         }
 
-    async def upload_logo(self, org_id: uuid.UUID, file_bytes: bytes, filename: str, mime_type: str) -> str:
+    async def upload_logo(
+        self, org_id: uuid.UUID, file_bytes: bytes, filename: str, mime_type: str, name: str = "logo"
+    ) -> str:
         """
         Upload (or replace) an organisation's logo and return its public URL.
         The object path is fixed per org (<org_id>/logo.<ext>) so a
@@ -39,7 +42,8 @@ class SupabaseStorageService:
         accumulating orphaned files.
         """
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "png"
-        object_path = f"{org_id}/logo.{ext}"
+        # name is "logo" or "letterhead" — one fixed object per org and kind.
+        object_path = f"{org_id}/{name}.{ext}"
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(

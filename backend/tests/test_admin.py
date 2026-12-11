@@ -8,7 +8,7 @@ REGISTER = {
     "org_name": "Admin Test Firm",
     "full_name": "Sola Ade",
     "email": "sola@admintest.ng",
-    "password": "TestPass123",
+    "password": "TestPass123!",
 }
 
 
@@ -163,15 +163,15 @@ async def test_change_password(client: AsyncClient):
     resp = await client.post(
         "/auth/me/change-password",
         json={
-            "current_password": "TestPass123",
-            "new_password": "NewPass456",
+            "current_password": "TestPass123!",
+            "new_password": "NewPass456!",
         },
         headers=headers,
     )
-    assert resp.status_code == 204
+    assert resp.status_code == 200
 
     # Can login with new password
-    login = await client.post("/auth/login", json={"email": REGISTER["email"], "password": "NewPass456"})
+    login = await client.post("/auth/login", json={"email": REGISTER["email"], "password": "NewPass456!"})
     assert login.status_code == 200
 
 
@@ -184,7 +184,7 @@ async def test_change_password_wrong_current(client: AsyncClient):
         "/auth/me/change-password",
         json={
             "current_password": "WrongPass999",
-            "new_password": "NewPass456",
+            "new_password": "NewPass456!",
         },
         headers=headers,
     )
@@ -321,3 +321,44 @@ async def test_platform_admin_deactivate_reactivate(client: AsyncClient):
         # Reactivate
         resp = await client.post(f"/admin/organisations/{target_org_id}/activate", headers=headers)
         assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_update_organisation_invoice_settings(client: AsyncClient):
+    token, _ = await get_admin_token_and_org(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    resp = await client.patch(
+        "/auth/organisation",
+        json={
+            "bank_name": " Zenith Bank ",
+            "bank_account_name": "Aesir Attorneys",
+            "bank_account_number": "1012345678",
+            "invoice_terms": "Payment due within 14 days.",
+            "brand_color": "#7A1F2B",
+        },
+        headers=headers,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["bank_name"] == "Zenith Bank"
+    assert body["bank_account_number"] == "1012345678"
+    assert body["invoice_terms"] == "Payment due within 14 days."
+    assert body["brand_color"] == "#7a1f2b"
+
+    # An empty string clears a field; omitted fields are left alone.
+    resp = await client.patch("/auth/organisation", json={"brand_color": "", "bank_name": ""}, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["brand_color"] is None
+    assert resp.json()["bank_name"] is None
+    assert resp.json()["bank_account_number"] == "1012345678"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload",
+    [{"brand_color": "red"}, {"brand_color": "#12345"}, {"bank_account_number": "12ab5678"}],
+)
+async def test_update_organisation_invoice_settings_rejects_bad_values(client: AsyncClient, payload: dict):
+    token, _ = await get_admin_token_and_org(client)
+    resp = await client.patch("/auth/organisation", json=payload, headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 422

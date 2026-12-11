@@ -37,6 +37,7 @@ interface BackendAuthUser {
   id: string;
   email: string;
   full_name: string;
+  title?: string | null;
   role: string;
   is_active: boolean;
   is_verified: boolean;
@@ -55,6 +56,8 @@ interface BackendAuthOrganisation {
   website?: string | null;
   tin?: string | null;
   vat_reg_no?: string | null;
+  timezone?: string | null;
+  matter_ref_pattern?: string | null;
   created_at: string;
 }
 
@@ -89,6 +92,7 @@ function mapBackendUser(user: BackendAuthUser): UserResponse {
     first_name: firstName,
     last_name: lastName,
     role: user.role as UserRole,
+    title: user.title ?? undefined,
     is_active: user.is_active,
     created_at: user.created_at,
   };
@@ -106,6 +110,8 @@ function mapBackendOrganisation(org: BackendAuthOrganisation): OrgResponse {
     website: org.website ?? undefined,
     tin: org.tin ?? undefined,
     vat_reg_no: org.vat_reg_no ?? undefined,
+    timezone: org.timezone ?? undefined,
+    matter_ref_pattern: org.matter_ref_pattern ?? undefined,
     created_at: org.created_at,
   };
 }

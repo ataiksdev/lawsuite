@@ -11,6 +11,7 @@ import {
   FileText,
   FolderOpen,
   Building2,
+  Gavel,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -37,6 +38,10 @@ import {
 } from '@/lib/api/matters';
 import { listMembers, type MemberSummary } from '@/lib/api/members';
 import { getGoogleIntegrationStatus } from '@/lib/api/integrations';
+import { listCalendarEvents, type BackendCalendarEvent } from '@/lib/api/calendar';
+import { formatFirmDate, formatFirmDateTime, formatFirmShortDateTime } from '@/lib/datetime';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   listMatterTasks,
@@ -218,12 +223,12 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
   return (
     <Card className="shadow-sm lg:col-span-2">
       <CardContent className="space-y-4 p-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckSquare className="h-4 w-4 text-slate-500" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <CheckSquare className="h-4 w-4 text-slate-500" aria-hidden="true" />
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Tasks</h3>
-            {!isLoading && (
-              <div className="flex items-center gap-1 ml-1">
+            {!isLoading && tasks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
                 <Badge className="text-xs border border-slate-200 bg-slate-100 text-slate-600">{todo} todo</Badge>
                 <Badge className="text-xs border border-blue-200 bg-blue-50 text-blue-700">{inProg} in progress</Badge>
                 <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700">{done} done</Badge>
@@ -243,9 +248,9 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
         {showForm && (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 dark:bg-emerald-950/10 p-4 space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Input className="sm:col-span-1 h-8 text-xs" placeholder="Task title…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+              <Input aria-label="Task title" className="sm:col-span-1 h-8 text-xs" placeholder="Task title…" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
               <Select value={newPriority} onValueChange={(v) => setNewPriority(v as BackendTaskPriority)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Priority" className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="low">Low</SelectItem>
                   <SelectItem value="medium">Medium</SelectItem>
@@ -253,7 +258,7 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
                 </SelectContent>
               </Select>
               <Select value={newAssignee} onValueChange={setNewAssignee}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Assign to…" /></SelectTrigger>
+                <SelectTrigger aria-label="Assign to" className="h-8 text-xs"><SelectValue placeholder="Assign to…" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="unassigned">Unassigned</SelectItem>
                   {members.map((m) => <SelectItem key={m.id} value={m.id}>{m.full_name}</SelectItem>)}
@@ -270,11 +275,9 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
         )}
 
         {isLoading ? (
-          <div className="flex items-center gap-2 text-sm text-slate-400 py-4">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading tasks…
-          </div>
+          <ListSkeleton rows={2} label="Loading tasks" />
         ) : tasks.length === 0 ? (
-          <p className="text-sm text-slate-500">No tasks linked to this matter yet.</p>
+          <p className="text-sm text-slate-500">No tasks for this matter yet. Use Add Task to create one.</p>
         ) : (
           <div className="space-y-2">
             {tasks.map((task) => (
@@ -299,7 +302,7 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
                     disabled={busyId === task.id}
                     onValueChange={(v) => void handleStatusChange(task, v as BackendTaskStatus)}
                   >
-                    <SelectTrigger className="h-7 w-[130px] text-xs">
+                    <SelectTrigger aria-label={`Status of ${task.title}`} className="h-7 w-[130px] text-xs">
                       {busyId === task.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
                       <SelectValue />
                     </SelectTrigger>
@@ -313,6 +316,7 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
                   </Select>
                   <Button
                     variant="ghost" size="icon"
+                    aria-label={`Delete task ${task.title}`}
                     className="h-7 w-7 text-slate-300 hover:text-red-500"
                     disabled={busyId === task.id}
                     onClick={() => void handleDelete(task)}
@@ -330,21 +334,54 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
 }
 
 function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-NG', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return formatFirmDate(dateStr);
 }
 
 function formatDateTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleString('en-NG', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  return formatFirmDateTime(dateStr);
+}
+
+// Event types that make the "next court date" in the matter header.
+const HEADER_EVENT_TYPES = new Set(['court_date', 'deadline']);
+
+function nextHearing(events: BackendCalendarEvent[]): BackendCalendarEvent | null {
+  const now = Date.now();
+  return (
+    events
+      .filter((event) => HEADER_EVENT_TYPES.has(event.event_type) && new Date(event.starts_at).getTime() >= now)
+      .sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at))[0] ?? null
+  );
+}
+
+function MatterPageSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading matter">
+      <div className="flex items-start gap-4">
+        <Skeleton className="h-9 w-9 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex gap-2">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="h-5 w-16" />
+            <Skeleton className="h-5 w-20" />
+          </div>
+          <Skeleton className="h-8 w-3/4 max-w-md" />
+          <div className="flex flex-wrap gap-3">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4 w-36" />
+          </div>
+        </div>
+      </div>
+      <Skeleton className="h-9 w-full" />
+      <Card className="shadow-sm">
+        <CardContent className="space-y-3 p-6">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
 
 function statusBadgeClass(status: BackendMatterStatus): string {
@@ -367,8 +404,9 @@ function matterTypeBadgeClass(type: BackendMatterType): string {
   const map: Record<BackendMatterType, string> = {
     advisory:
       'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/30 dark:text-teal-300 dark:border-teal-800',
+    // Neutral on purpose: red is kept for overdue items and errors.
     litigation:
-      'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800',
+      'bg-stone-100 text-stone-800 border-stone-300 dark:bg-stone-800/60 dark:text-stone-200 dark:border-stone-600',
     compliance:
       'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/30 dark:text-purple-300 dark:border-purple-800',
     drafting:
@@ -382,7 +420,7 @@ function matterTypeBadgeClass(type: BackendMatterType): string {
     intellectual_property:
       'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/30 dark:text-indigo-300 dark:border-indigo-800',
     labour:
-      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800',
+      'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/30 dark:text-orange-300 dark:border-orange-800',
     adr:
       'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800',
     probate:
@@ -418,6 +456,20 @@ function documentStatusBadgeClass(status: BackendDocumentStatus): string {
 
 function documentStatusLabel(status: BackendDocumentStatus): string {
   return status.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+const MATTER_TABS = [
+  { value: 'tasks', label: 'Tasks', short: 'Tasks' },
+  { value: 'documents', label: 'Documents', short: 'Docs' },
+  { value: 'notes', label: 'Notes', short: 'Notes' },
+  { value: 'events', label: 'Events', short: 'Events' },
+  { value: 'billing', label: 'Billing', short: 'Billing' },
+] as const;
+
+type MatterTab = (typeof MATTER_TABS)[number]['value'];
+
+function isMatterTab(value: string | null): value is MatterTab {
+  return MATTER_TABS.some((tab) => tab.value === value);
 }
 
 const STATUS_OPTIONS: BackendMatterStatus[] = [
@@ -957,6 +1009,8 @@ export function MatterDetailPage() {
   const [documents, setDocuments] = useState<BackendDocument[]>([]);
   const [expandedDocumentId, setExpandedDocumentId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [events, setEvents] = useState<BackendCalendarEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
@@ -974,6 +1028,29 @@ export function MatterDetailPage() {
   // usable — checked proactively so the user sees a disabled state instead
   // of opening a dialog only to have it fail.
   const [googleConnected, setGoogleConnected] = useState<boolean | null>(null);
+  // Remember the open tab per matter, so coming back from an invoice or the
+  // edit form lands where the lawyer left off.
+  const tabStorageKey = matterId ? `lawmate.matterTab.${matterId}` : null;
+  const [activeTab, setActiveTabState] = useState<MatterTab>(() => {
+    if (typeof window === 'undefined' || !tabStorageKey) return 'tasks';
+    try {
+      const saved = sessionStorage.getItem(tabStorageKey);
+      return isMatterTab(saved) ? saved : 'tasks';
+    } catch {
+      return 'tasks';
+    }
+  });
+  const setActiveTab = (value: string) => {
+    if (!isMatterTab(value)) return;
+    setActiveTabState(value);
+    if (tabStorageKey) {
+      try {
+        sessionStorage.setItem(tabStorageKey, value);
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -991,62 +1068,75 @@ export function MatterDetailPage() {
     }
 
     let cancelled = false;
+    setIsLoading(true);
+    setDocumentsLoading(true);
+    setError(null);
+    setDocumentsError(null);
 
-    async function loadMatter() {
-      setIsLoading(true);
-      setError(null);
-      setDocumentsError(null);
-
-      try {
-        const [matterResponse, memberResponse] = await Promise.all([
-          getMatter(matterId),
-          listMembers(),
-        ]);
-
+    // Every request starts at once and the page shows as soon as the matter
+    // itself arrives; members, documents and dates fill in as they land.
+    // Waiting on all of them in turn cost several round trips per visit.
+    getMatter(matterId)
+      .then((matterResponse) => {
+        if (!cancelled) setMatter(matterResponse);
+      })
+      .catch((err) => {
         if (!cancelled) {
-          setMatter(matterResponse);
-          setMembers(memberResponse.filter((member) => member.is_active));
+          setError(err instanceof ApiClientError ? err.detail : 'Unable to load this matter.');
         }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
 
-        try {
-          const documentResponse = await listDocuments(matterId);
-          if (!cancelled) {
-            setDocuments(documentResponse);
-          }
-        } catch (documentError) {
-          if (!cancelled) {
-            const message =
-              documentError instanceof ApiClientError
-                ? documentError.detail
-                : 'Unable to load document records for this matter.';
-            setDocumentsError(message);
-            setDocuments([]);
-          }
-        }
-      } catch (err) {
-        if (!cancelled) {
-          const message =
-            err instanceof ApiClientError ? err.detail : 'Unable to load this matter.';
-          setError(message);
-        }
-      } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
+    listMembers()
+      .then((memberResponse) => {
+        if (!cancelled) setMembers(memberResponse.filter((member) => member.is_active));
+      })
+      .catch(() => {
+        // Names fall back to "Assigned"; nothing else depends on this.
+      });
 
-    void loadMatter();
+    listDocuments(matterId)
+      .then((documentResponse) => {
+        if (!cancelled) setDocuments(documentResponse);
+      })
+      .catch((documentError) => {
+        if (!cancelled) {
+          setDocumentsError(
+            documentError instanceof ApiClientError
+              ? documentError.detail
+              : 'Unable to load document records for this matter.'
+          );
+          setDocuments([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDocumentsLoading(false);
+      });
+
+    listCalendarEvents({ matter_id: matterId })
+      .then((response) => {
+        if (!cancelled) setEvents(response.items);
+      })
+      .catch(() => {
+        // The header simply shows no next date.
+      });
 
     return () => {
       cancelled = true;
     };
   }, [matterId]);
 
+  const upcoming = useMemo(() => nextHearing(events), [events]);
+
   const assignedTo = matter?.assigned_to;
   const assigneeName = useMemo(() => {
     if (!assignedTo) {
       return 'Unassigned';
+    }
+    if (members.length === 0) {
+      return null; // still loading; avoid flashing "Assigned"
     }
     return members.find((member) => member.id === assignedTo)?.full_name || 'Assigned';
   }, [assignedTo, members]);
@@ -1195,16 +1285,7 @@ export function MatterDetailPage() {
   };
 
   if (isLoading) {
-    return (
-      <Card className="shadow-sm">
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-600 dark:text-slate-400">
-            Loading matter details...
-          </span>
-        </CardContent>
-      </Card>
-    );
+    return <MatterPageSkeleton />;
   }
 
   if (error || !matter) {
@@ -1222,20 +1303,28 @@ export function MatterDetailPage() {
     );
   }
 
+  const courtLine = [matter.court, matter.court_division].filter(Boolean).join(', ');
+  const partiesLine = [
+    matter.judge ? matter.judge : null,
+    matter.opposing_party ? `v. ${matter.opposing_party}` : null,
+    matter.opposing_counsel ? `Opposing counsel: ${matter.opposing_counsel}` : null,
+  ].filter(Boolean) as string[];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-4">
+        <div className="flex min-w-0 items-start gap-2 sm:gap-4">
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Back to matters"
             onClick={() => navigate('/matters')}
             className="mt-0.5 h-9 w-9 shrink-0 text-slate-500 hover:text-slate-700"
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <span className="font-mono text-sm font-medium text-slate-500 dark:text-slate-400">
                 {matter.reference_no}
               </span>
@@ -1249,10 +1338,35 @@ export function MatterDetailPage() {
                 {matterTypeLabel(matter.matter_type)}
               </Badge>
             </div>
-            <h1 className="page-title mt-1">{matter.title}</h1>
+            <h1 className="page-title mt-1 break-words">{matter.title}</h1>
+            {(matter.suit_no || courtLine) && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+                <Gavel className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                {matter.suit_no && <span className="font-mono">{matter.suit_no}</span>}
+                {matter.suit_no && courtLine && <span className="text-slate-400" aria-hidden="true">·</span>}
+                {courtLine && <span>{courtLine}</span>}
+              </p>
+            )}
+            {partiesLine.length > 0 && (
+              <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{partiesLine.join(' · ')}</p>
+            )}
+            {upcoming && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('events')}
+                className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-left text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-950/50"
+              >
+                <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {upcoming.event_type === 'court_date' ? 'Next court date' : 'Next deadline'}:{' '}
+                  <strong className="font-semibold">{formatFirmShortDateTime(upcoming.starts_at)}</strong>
+                  {upcoming.location ? ` · ${upcoming.location}` : ''}
+                </span>
+              </button>
+            )}
             {matter.description && (
               <p
-                className="mt-1 line-clamp-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-400"
+                className="mt-2 line-clamp-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-400"
                 title={matter.description}
               >
                 {matter.description}
@@ -1260,17 +1374,21 @@ export function MatterDetailPage() {
             )}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
               {matter.client && (
-                <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
-                  <Building2 className="h-3.5 w-3.5" />
+                <button
+                  type="button"
+                  onClick={() => navigate(`/clients/${matter.client_id}`)}
+                  className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-200"
+                >
+                  <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{matter.client.name}</span>
-                </span>
+                </button>
               )}
               <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
-                <User className="h-3.5 w-3.5" />
-                <span>{assigneeName}</span>
+                <User className="h-3.5 w-3.5" aria-hidden="true" />
+                {assigneeName ?? <Skeleton className="h-4 w-20" />}
               </span>
               <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
-                <Calendar className="h-3.5 w-3.5" />
+                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Opened {formatDate(matter.opened_at)}</span>
               </span>
               {matter.target_close_at && !matter.closed_at && (
@@ -1283,20 +1401,20 @@ export function MatterDetailPage() {
                   Closed {formatDate(matter.closed_at)}
                 </span>
               )}
-              <span className="text-sm text-slate-400 dark:text-slate-500">
+              <span className="hidden text-sm text-slate-400 sm:inline dark:text-slate-500">
                 Updated {formatDate(matter.updated_at)}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 pl-11 sm:pl-0">
           <Select
             value={matter.status}
             onValueChange={(value) => void handleStatusChange(value as BackendMatterStatus)}
             disabled={isUpdatingStatus}
           >
-            <SelectTrigger className="h-9 w-[160px]">
+            <SelectTrigger aria-label="Matter status" className="h-9 min-w-0 flex-1 sm:w-[160px] sm:flex-none">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -1313,19 +1431,26 @@ export function MatterDetailPage() {
             onClick={() => navigate(`/matters/${matter.id}/edit`)}
             className="h-9"
           >
-            <Pencil className="mr-1.5 h-3.5 w-3.5" />
+            <Pencil className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             Edit
           </Button>
         </div>
       </div>
 
-      <Tabs defaultValue="tasks" className="space-y-4">
-        <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto sm:w-auto">
-          <TabsTrigger value="tasks">Tasks</TabsTrigger>
-          <TabsTrigger value="documents">Documents</TabsTrigger>
-          <TabsTrigger value="notes">Notes</TabsTrigger>
-          <TabsTrigger value="events">Events</TabsTrigger>
-          <TabsTrigger value="billing">Billing</TabsTrigger>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        {/* Five equal columns on a phone so every tab is visible at 320px;
+            natural widths from sm up. */}
+        <TabsList className="grid h-auto w-full grid-cols-5 gap-0.5 sm:inline-flex sm:w-auto sm:gap-1">
+          {MATTER_TABS.map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="min-w-0 px-1 py-1.5 text-xs sm:px-3 sm:text-sm"
+            >
+              <span className="truncate sm:hidden">{tab.short}</span>
+              <span className="hidden sm:inline">{tab.label}</span>
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         <TabsContent value="tasks">
@@ -1354,6 +1479,7 @@ export function MatterDetailPage() {
                           href={matter.drive_folder_url}
                           target="_blank"
                           rel="noopener noreferrer"
+                          aria-label="Open the matter's Drive folder"
                           className="text-slate-400 hover:text-emerald-600"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
@@ -1473,7 +1599,7 @@ export function MatterDetailPage() {
                   {/* Mobile overflow menu for secondary actions */}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="sm:hidden h-8 text-xs">
+                      <Button variant="outline" size="sm" aria-label="More document actions" className="sm:hidden h-8 text-xs">
                         <MoreHorizontal className="h-3.5 w-3.5" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -1492,7 +1618,9 @@ export function MatterDetailPage() {
                 </div>
               </div>
 
-              {documentsError ? (
+              {documentsLoading ? (
+                <ListSkeleton rows={2} label="Loading documents" />
+              ) : documentsError ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">{documentsError}</p>
               ) : documents.length === 0 ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -1548,7 +1676,7 @@ export function MatterDetailPage() {
                                   }
                                   disabled={updatingDocumentId === document.id}
                                 >
-                                  <SelectTrigger className="h-8 w-36 sm:w-[170px]">
+                                  <SelectTrigger aria-label={`Status of ${document.name}`} className="h-8 w-36 sm:w-[170px]">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -1672,11 +1800,14 @@ export function MatterDetailPage() {
         </TabsContent>
 
         <TabsContent value="events">
-          <MatterEventsSection matterId={matter.id} />
+          <MatterEventsSection matterId={matter.id} onEventsChange={setEvents} />
         </TabsContent>
 
         <TabsContent value="billing">
-          <MatterBillingSection matterId={matter.id} />
+          <MatterBillingSection
+            matterId={matter.id}
+            client={matter.client ? { id: matter.client_id, name: matter.client.name } : null}
+          />
         </TabsContent>
       </Tabs>
 

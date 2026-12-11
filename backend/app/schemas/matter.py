@@ -17,6 +17,12 @@ class MatterCreate(BaseModel):
     description: str | None = None
     assigned_to: uuid.UUID | None = None
     target_close_at: datetime | None = None
+    suit_no: str | None = Field(None, max_length=100)
+    court: str | None = Field(None, max_length=255)
+    court_division: str | None = Field(None, max_length=255)
+    judge: str | None = Field(None, max_length=255)
+    opposing_party: str | None = Field(None, max_length=255)
+    opposing_counsel: str | None = Field(None, max_length=255)
     # Client-generated key so a retried request returns the original row
     # instead of creating a duplicate — see MatterService.create_matter.
     idempotency_key: str | None = Field(None, max_length=100)
@@ -31,6 +37,14 @@ class MatterUpdate(BaseModel):
     client_id: uuid.UUID | None = None
     drive_folder_id: str | None = None
     drive_folder_url: str | None = None
+    # Firms may keep their own file numbers; must stay unique in the firm.
+    reference_no: str | None = Field(None, min_length=1, max_length=50)
+    suit_no: str | None = Field(None, max_length=100)
+    court: str | None = Field(None, max_length=255)
+    court_division: str | None = Field(None, max_length=255)
+    judge: str | None = Field(None, max_length=255)
+    opposing_party: str | None = Field(None, max_length=255)
+    opposing_counsel: str | None = Field(None, max_length=255)
 
 
 class LinkDriveFolderRequest(BaseModel):
@@ -106,6 +120,12 @@ class MatterResponse(BaseModel):
     matter_type: MatterType
     status: MatterStatus
     description: str | None
+    suit_no: str | None = None
+    court: str | None = None
+    court_division: str | None = None
+    judge: str | None = None
+    opposing_party: str | None = None
+    opposing_counsel: str | None = None
     drive_folder_url: str | None
     drive_folder_id: str | None
     opened_at: datetime

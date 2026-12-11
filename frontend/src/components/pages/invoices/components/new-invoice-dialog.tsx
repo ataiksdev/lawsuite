@@ -25,9 +25,11 @@ interface NewInvoiceDialogProps {
   onOpenChange: (open: boolean) => void;
   clients: BackendClient[];
   onCreated: (invoice: BackendInvoice) => void;
+  /** Bill this client without asking, e.g. from a matter page. */
+  fixedClient?: { id: string; name: string } | null;
 }
 
-export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: NewInvoiceDialogProps) {
+export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated, fixedClient }: NewInvoiceDialogProps) {
   const [clientId, setClientId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [isBillOfCharges, setIsBillOfCharges] = useState(false);
@@ -43,12 +45,13 @@ export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: New
 
   useEffect(() => {
     if (open) {
-      setClientId('');
+      setClientId(fixedClient?.id ?? '');
       setDueDate(defaultDueDate());
       setIsBillOfCharges(false);
       setError(null);
       idempotencyKeyRef.current = crypto.randomUUID();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -82,14 +85,19 @@ export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: New
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle>New Invoice</DialogTitle>
+          <DialogTitle>New invoice</DialogTitle>
           <DialogDescription>
-            Pick the client to bill. You&apos;ll add line items and tax settings on the next screen.
+            {fixedClient
+              ? 'This makes a draft for this client. You add the lines and tax settings on the next screen.'
+              : 'Pick the client to bill. You add the lines and tax settings on the next screen.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="invoice-client">Client <span className="text-red-500">*</span></Label>
+            {fixedClient ? (
+              <Input id="invoice-client" value={fixedClient.name} readOnly disabled />
+            ) : (
             <Select value={clientId} onValueChange={(v) => { setClientId(v); setError(null); }}>
               <SelectTrigger id="invoice-client" className={error ? 'border-red-300 focus-visible:ring-red-300' : ''}>
                 <SelectValue placeholder="Select a client" />
@@ -100,21 +108,22 @@ export function NewInvoiceDialog({ open, onOpenChange, clients, onCreated }: New
                 ))}
               </SelectContent>
             </Select>
+            )}
             {error && <p className="text-sm text-red-500">{error}</p>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="invoice-due-date">Due Date</Label>
+            <Label htmlFor="invoice-due-date">Due date</Label>
             <Input id="invoice-due-date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Defaults to 30 days from issue — clear it to leave undated.</p>
+            <p className="text-xs text-muted-foreground">Set to 30 days from today. Clear it to leave the invoice without a due date.</p>
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={isBillOfCharges} onCheckedChange={(v) => setIsBillOfCharges(!!v)} />
-            Formal Bill of Charges
-          </label>
+          <div className="flex items-center gap-2 text-sm">
+            <Checkbox id="invoice-bill-of-charges" checked={isBillOfCharges} onCheckedChange={(v) => setIsBillOfCharges(!!v)} />
+            <Label htmlFor="invoice-bill-of-charges" className="font-normal">Formal bill of charges</Label>
+          </div>
           <DialogFooter className="gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={isLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {isLoading ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating...</> : 'Create Draft'}
+              {isLoading ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating...</> : 'Create draft'}
             </Button>
           </DialogFooter>
         </form>

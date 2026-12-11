@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Briefcase,
@@ -39,12 +39,6 @@ import {
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-NG', {
     year: 'numeric', month: 'short', day: 'numeric',
-  });
-}
-
-function formatDateTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleString('en-NG', {
-    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
 }
 
@@ -107,8 +101,8 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
   }, [clientId]);
 
   return (
-    <Card className="shadow-sm lg:col-span-2">
-      <CardContent className="space-y-4 p-6">
+    <Card className="shadow-sm">
+      <CardContent className="space-y-4 p-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Briefcase className="h-4 w-4 text-slate-500" />
@@ -227,12 +221,6 @@ export function ClientDetailPage() {
     return () => { cancelled = true; };
   }, [clientId]);
 
-  const stats = useMemo(() => [
-    { label: 'Status', value: client?.is_active ? 'Active' : 'Archived' },
-    { label: 'Created', value: client ? formatDate(client.created_at) : '—' },
-    { label: 'Updated', value: client ? formatDate(client.updated_at) : '—' },
-  ], [client]);
-
   const handleArchive = async () => {
     if (!client || !client.is_active) {
       setShowArchiveDialog(false);
@@ -333,47 +321,19 @@ export function ClientDetailPage() {
         </div>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {stats.map((stat) => (
-          <Card key={stat.label} className="card-legal">
-            <CardContent className="p-4">
-              <p className="stat-label">{stat.label}</p>
-              <p className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">{stat.value}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Detail + notes */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="shadow-sm">
-          <CardContent className="space-y-4 p-6">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Contact Information</h3>
-            <DetailRow label="Client Name" value={client.name} />
-            <DetailRow label="Email" value={client.email} />
-            <DetailRow label="Phone" value={client.phone} />
+      {/* Linked matters are the main content; contact detail sits beside them */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <LinkedWorkSection clientId={client.id} />
+        </div>
+        <Card className="shadow-sm self-start">
+          <CardContent className="space-y-4 p-5">
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Details</h3>
             <DetailRow label="Address" value={client.address} />
-          </CardContent>
-        </Card>
-        <Card className="shadow-sm">
-          <CardContent className="space-y-4 p-6">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Notes</h3>
-            <p className="text-sm leading-6 text-slate-700 dark:text-slate-300">
-              {client.notes || 'No notes recorded for this client yet.'}
+            <DetailRow label="Notes" value={client.notes || 'No notes recorded for this client yet.'} />
+            <p className="border-t pt-3 text-xs text-slate-400 dark:text-slate-500">
+              Last updated {formatDate(client.updated_at)}
             </p>
-          </CardContent>
-        </Card>
-
-        {/* Linked Work — real matters + task counts */}
-        <LinkedWorkSection clientId={client.id} />
-
-        <Card className="shadow-sm lg:col-span-2">
-          <CardContent className="space-y-4 p-6">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Record Info</h3>
-            <DetailRow label="Created" value={formatDateTime(client.created_at)} />
-            <DetailRow label="Last Updated" value={formatDateTime(client.updated_at)} />
-            <DetailRow label="Status" value={client.is_active ? 'Active' : 'Archived'} />
           </CardContent>
         </Card>
       </div>

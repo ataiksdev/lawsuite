@@ -82,6 +82,8 @@ const mockSessions: Session[] = [
 // User Settings Page
 // ============================================================================
 
+const PROFILE_TITLES = ['Barrister', 'Mr', 'Mrs', 'Ms', 'Dr', 'SAN', 'Prof.', 'Chief'];
+
 export function UserSettingsPage() {
   const { user } = useAuthStore();
   const { theme, setTheme } = useTheme();
@@ -236,14 +238,20 @@ export function UserSettingsPage() {
 
           <div className="space-y-2 max-w-xs">
             <Label htmlFor="title">Title</Label>
-            <Input
+            <select
               id="title"
               value={title}
-              maxLength={30}
-              placeholder="e.g. Barr., Mr, Dr, SAN"
               onChange={(e) => setTitle(e.target.value)}
               aria-describedby="title-hint"
-            />
+              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">None</option>
+              {[...PROFILE_TITLES, ...(title && !PROFILE_TITLES.includes(title) ? [title] : [])].map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
             <p id="title-hint" className="text-xs text-slate-400">
               Used when Lawmate greets you. Leave blank to be greeted by your first name.
             </p>
@@ -426,7 +434,7 @@ export function UserSettingsPage() {
                 Bolder borders, sharper colors, and no shadows for easier reading. Applies on top of your light or dark mode.
               </p>
             </div>
-            <Switch checked={highContrast} onCheckedChange={() => toggleHighContrast()} />
+            <Switch aria-label="High contrast" checked={highContrast} onCheckedChange={() => toggleHighContrast()} />
           </div>
 
           <Separator />
@@ -452,6 +460,7 @@ export function UserSettingsPage() {
                     <p className="text-xs text-slate-400">{desc}</p>
                   </div>
                   <Switch
+                    aria-label={label}
                     disabled={!emailNotifications}
                     checked={emailNotifications ? emailNotifications[key] : false}
                     onCheckedChange={(checked) => handleToggleNotification(key, checked)}

@@ -608,12 +608,12 @@ export function InvoiceDetailPage() {
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Tax</h3>
             <div className="flex items-center justify-between">
               <span className="text-sm text-slate-700 dark:text-slate-300">VAT enabled</span>
-              <Switch checked={invoice.vat_enabled} disabled={!isDraft || busyAction === 'vat_enabled'} onCheckedChange={(v) => void handleToggleTax('vat_enabled', v)} />
+              <Switch aria-label="VAT enabled" checked={invoice.vat_enabled} disabled={!isDraft || busyAction === 'vat_enabled'} onCheckedChange={(v) => void handleToggleTax('vat_enabled', v)} />
             </div>
             {isDraft && (
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Input type="number" step="0.01" min="0" value={vatOverride} onChange={(e) => setVatOverride(e.target.value)} className="h-8 pr-6 text-xs" />
+                  <Input aria-label="VAT rate override" type="number" step="0.01" min="0" value={vatOverride} onChange={(e) => setVatOverride(e.target.value)} className="h-8 pr-6 text-xs" />
                   <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                 </div>
                 <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={busyAction === 'vat_kobo'} onClick={() => void handleApplyOverride('vat_kobo', vatOverride)}>
@@ -623,12 +623,12 @@ export function InvoiceDetailPage() {
             )}
             <div className="flex items-center justify-between">
               <span className="text-sm text-slate-700 dark:text-slate-300">WHT enabled</span>
-              <Switch checked={invoice.wht_enabled} disabled={!isDraft || busyAction === 'wht_enabled'} onCheckedChange={(v) => void handleToggleTax('wht_enabled', v)} />
+              <Switch aria-label="WHT enabled" checked={invoice.wht_enabled} disabled={!isDraft || busyAction === 'wht_enabled'} onCheckedChange={(v) => void handleToggleTax('wht_enabled', v)} />
             </div>
             {isDraft && (
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Input type="number" step="0.01" min="0" value={whtOverride} onChange={(e) => setWhtOverride(e.target.value)} className="h-8 pr-6 text-xs" />
+                  <Input aria-label="WHT rate override" type="number" step="0.01" min="0" value={whtOverride} onChange={(e) => setWhtOverride(e.target.value)} className="h-8 pr-6 text-xs" />
                   <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                 </div>
                 <Button size="sm" variant="outline" className="h-8 shrink-0 text-xs" disabled={busyAction === 'wht_kobo'} onClick={() => void handleApplyOverride('wht_kobo', whtOverride)}>

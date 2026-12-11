@@ -212,21 +212,27 @@ function InviteMemberDialog({
               onChange={(event) => setFullName(event.target.value)}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Role</Label>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium leading-none">Role</legend>
             <div className="space-y-2">
               {roles.map((entry) => (
-                <button
+                <label
                   key={entry.value}
-                  type="button"
                   className={cn(
-                    'w-full rounded-lg border p-3 text-left transition-colors',
+                    'block w-full cursor-pointer rounded-lg border p-3 text-left transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                     role === entry.value
                       ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20'
                       : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
                   )}
-                  onClick={() => setRole(entry.value)}
                 >
+                  <input
+                    type="radio"
+                    name="invite-role"
+                    value={entry.value}
+                    checked={role === entry.value}
+                    onChange={() => setRole(entry.value)}
+                    className="sr-only"
+                  />
                   <div className="flex items-start gap-3">
                     <div
                       className={cn(
@@ -243,10 +249,10 @@ function InviteMemberDialog({
                       <p className="mt-0.5 text-xs text-slate-500">{entry.desc}</p>
                     </div>
                   </div>
-                </button>
+                </label>
               ))}
             </div>
-          </div>
+          </fieldset>
           <div className="flex items-start gap-2 rounded-lg bg-primary/5 p-3">
             <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             <p className="text-xs text-primary/80">
@@ -379,8 +385,10 @@ export function TeamPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Team Management
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {members.length} members · {members.filter((entry) => entry.is_active).length} active
+          <p className="mt-0.5 min-h-5 text-sm text-slate-500 dark:text-slate-400">
+            {isLoading && members.length === 0
+              ? 'Loading team…'
+              : `${members.length} ${members.length === 1 ? 'member' : 'members'} · ${members.filter((entry) => entry.is_active).length} active`}
           </p>
         </div>
         <InviteMemberDialog onInvited={loadMembers}>
@@ -507,7 +515,7 @@ export function TeamPage() {
                             {!isSelf ? (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button
+                                  <Button aria-label={`Actions for ${member.full_name || member.email}`}
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8"

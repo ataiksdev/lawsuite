@@ -164,7 +164,7 @@ export function GlobalSearch() {
               className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none"
             />
             {query && (
-              <button onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
+              <button aria-label="Clear search" onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
                 <X className="h-4 w-4" />
               </button>
             )}

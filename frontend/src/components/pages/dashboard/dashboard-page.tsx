@@ -162,7 +162,10 @@ function StatCard({
 function greetingName(user: { title?: string; first_name?: string; last_name?: string } | null | undefined): string {
   if (!user) return 'there';
   const title = user.title?.trim();
-  if (title) return `${title} ${user.last_name || user.first_name || ''}`.trim();
+  const surname = user.last_name || user.first_name || '';
+  // SAN follows the name ("Okafor, SAN"); every other title comes before it.
+  if (title && /^SAN$/i.test(title)) return surname ? `${surname}, SAN` : 'there';
+  if (title) return `${title} ${surname}`.trim();
   return user.first_name || 'there';
 }
 

@@ -471,7 +471,7 @@ function SidebarContent({
           )}
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
+              <Button aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 shrink-0 text-muted-foreground hover:text-primary hover:bg-accent"
@@ -634,7 +634,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
 
       {/* Search — full bar on sm+, icon-only on mobile */}
       <GlobalSearch />
-      <Button
+      <Button aria-label="Search"
         variant="ghost"
         size="icon"
         className="sm:hidden h-8 w-8 text-slate-500 hover:text-emerald-600 shrink-0"

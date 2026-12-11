@@ -34,6 +34,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { firmLocalInputToIso, firmTimeZoneLabel, firmTodayInput, formatFirmDateTime, isoToFirmLocalInput } from '@/lib/datetime';
 import {
   Dialog,
   DialogContent,
@@ -72,20 +73,30 @@ const EVENT_BAR_COLOR: Record<BackendCalendarEventType, string> = {
   other:      'bg-slate-300 dark:bg-slate-600',
 };
 
+// Events are grouped by their day in the firm's time zone ("2026-12-11"),
+// whatever zone the device is set to.
 function dayKey(iso: string) {
-  return new Date(iso).toDateString();
+  return isoToFirmLocalInput(iso).slice(0, 10);
+}
+
+/** The day a date picker cell stands for, as the same "YYYY-MM-DD" key. */
+function pickerKey(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function keyToPickerDate(key: string) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d);
 }
 
 function formatDateTime(iso: string) {
-  return new Date(iso).toLocaleString('en-NG', {
-    year: 'numeric', month: 'short', day: 'numeric',
-    hour: 'numeric', minute: '2-digit',
-  });
+  return formatFirmDateTime(iso);
 }
 
-function formatDateHeading(date: Date) {
-  return date.toLocaleDateString('en-NG', {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+function formatDateHeading(key: string) {
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString('en-NG', {
+    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   });
 }
 
@@ -131,8 +142,8 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
       const created = await createMatterEvent(matterId, {
         title:       form.title.trim(),
         event_type:  form.event_type,
-        starts_at:   new Date(form.starts_at).toISOString(),
-        ends_at:     form.ends_at ? new Date(form.ends_at).toISOString() : undefined,
+        starts_at:   firmLocalInputToIso(form.starts_at),
+        ends_at:     form.ends_at ? firmLocalInputToIso(form.ends_at) : undefined,
         description: form.description.trim() || undefined,
         location:    form.location.trim() || undefined,
       });
@@ -150,9 +161,9 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label>Matter</Label>
+          <Label htmlFor="calendar-matter">Matter</Label>
           <Select value={matterId} onValueChange={setMatterId}>
-            <SelectTrigger><SelectValue placeholder="Select matter" /></SelectTrigger>
+            <SelectTrigger id="calendar-matter"><SelectValue placeholder="Select matter" /></SelectTrigger>
             <SelectContent>
               {matters.map((m) => (
                 <SelectItem key={m.id} value={m.id}>{m.reference_no} – {m.title}</SelectItem>
@@ -161,12 +172,12 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
           </Select>
         </div>
         <div className="space-y-2">
-          <Label>Type</Label>
+          <Label htmlFor="calendar-type">Type</Label>
           <Select
             value={form.event_type}
             onValueChange={(v) => patch({ event_type: v as BackendCalendarEventType })}
           >
-            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectTrigger id="calendar-type"><SelectValue /></SelectTrigger>
             <SelectContent>
               {Object.entries(EVENT_LABELS).map(([v, l]) => (
                 <SelectItem key={v} value={v}>{l}</SelectItem>
@@ -176,8 +187,8 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
         </div>
 
         <div className="space-y-2 sm:col-span-2">
-          <Label>Title</Label>
-          <Input
+          <Label htmlFor="calendar-title">Title</Label>
+          <Input id="calendar-title"
             value={form.title}
             onChange={(e) => patch({ title: e.target.value })}
             placeholder="Hearing, filing, mention, review…"
@@ -185,17 +196,17 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
         </div>
 
         <div className="space-y-2">
-          <Label>Starts</Label>
-          <Input type="datetime-local" value={form.starts_at} onChange={(e) => patch({ starts_at: e.target.value })} />
+          <Label htmlFor="calendar-starts">Starts ({firmTimeZoneLabel()})</Label>
+          <Input id="calendar-starts" type="datetime-local" value={form.starts_at} onChange={(e) => patch({ starts_at: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label>Ends</Label>
-          <Input type="datetime-local" value={form.ends_at} onChange={(e) => patch({ ends_at: e.target.value })} />
+          <Label htmlFor="calendar-ends">Ends</Label>
+          <Input id="calendar-ends" type="datetime-local" value={form.ends_at} onChange={(e) => patch({ ends_at: e.target.value })} />
         </div>
 
         <div className="space-y-2">
-          <Label>Location</Label>
-          <Input
+          <Label htmlFor="calendar-location">Location</Label>
+          <Input id="calendar-location"
             value={form.location}
             onChange={(e) => patch({ location: e.target.value })}
             placeholder="Courtroom, registry, chambers…"
@@ -203,8 +214,8 @@ function NewEventForm({ matters, onCreated, onClose }: NewEventFormProps) {
         </div>
 
         <div className="space-y-2 sm:col-span-2">
-          <Label>Description</Label>
-          <Textarea
+          <Label htmlFor="calendar-description">Description</Label>
+          <Textarea id="calendar-description"
             value={form.description}
             onChange={(e) => patch({ description: e.target.value })}
             placeholder="Optional event details"
@@ -356,22 +367,21 @@ export function CalendarPage() {
     [events],
   );
   const hasEventsMatcher = useMemo(
-    () => (date: Date) => eventDayKeys.has(date.toDateString()),
+    () => (date: Date) => eventDayKeys.has(pickerKey(date)),
     [eventDayKeys],
   );
 
   // Events on the selected day
   const eventsOnDay = useMemo(() => {
     if (!selectedDate) return [];
-    return events.filter((e) => dayKey(e.starts_at) === selectedDate.toDateString());
+    return events.filter((e) => dayKey(e.starts_at) === pickerKey(selectedDate));
   }, [events, selectedDate]);
 
   // Upcoming events (today onwards), grouped by day
   const upcomingGrouped = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = firmTodayInput();
     const upcoming = events
-      .filter((e) => new Date(e.starts_at) >= today)
+      .filter((e) => dayKey(e.starts_at) >= today)
       .sort((a, b) => +new Date(a.starts_at) - +new Date(b.starts_at));
     return groupEventsByDay(upcoming);
   }, [events]);
@@ -612,7 +622,7 @@ export function CalendarPage() {
                     {/* Day heading */}
                     <div className="flex items-center gap-2 mb-2">
                       <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {formatDateHeading(new Date(dayStr))}
+                        {formatDateHeading(dayStr)}
                       </span>
                       <div className="flex-1 h-px bg-border" />
                     </div>
@@ -627,7 +637,7 @@ export function CalendarPage() {
                           deletingId={deletingId}
                           onSync={handleSync}
                           onDelete={handleDelete}
-                          onClick={() => setSelectedDate(new Date(event.starts_at))}
+                          onClick={() => setSelectedDate(keyToPickerDate(dayKey(event.starts_at)))}
                           compact
                         />
                       ))}

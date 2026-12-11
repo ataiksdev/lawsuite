@@ -373,7 +373,7 @@ export function ClientListPage() {
                       <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
+                            <Button aria-label="View client"
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"

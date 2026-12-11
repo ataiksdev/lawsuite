@@ -246,9 +246,17 @@ export function FinanceDashboardPage() {
               <h3 className="mb-4 text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">
                 Needs Attention
               </h3>
-              {summary.attention_items.length === 0 ? (
+              {Object.values(summary.status_counts).every((n) => !n) ? (
+                <div className="flex flex-col items-center gap-3 py-8 text-center">
+                  <p className="text-sm text-slate-500">No invoices yet.</p>
+                  <Button size="sm" onClick={() => setShowNewInvoiceDialog(true)} className="bg-emerald-600 text-white hover:bg-emerald-700">
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    New Invoice
+                  </Button>
+                </div>
+              ) : summary.attention_items.length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-400">
-                  Nothing outstanding — every sent invoice is fully paid.
+                  Nothing outstanding. Every issued invoice is paid in full.
                 </p>
               ) : (
                 <div className="overflow-x-auto">

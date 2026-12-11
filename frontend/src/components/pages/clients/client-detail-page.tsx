@@ -331,6 +331,13 @@ export function ClientDetailPage() {
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Details</h3>
             <DetailRow label="Address" value={client.address} />
             <DetailRow label="Notes" value={client.notes || 'No notes recorded for this client yet.'} />
+            <div className="space-y-3 rounded-lg border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Tax details</h4>
+              <DetailRow label="Client type" value={client.client_type === 'corporate' ? 'Company or organisation' : 'Individual'} />
+              <DetailRow label="Tax ID (TIN)" value={client.tin} />
+              <DetailRow label="VAT registered" value={client.vat_registered ? 'Yes' : 'No'} />
+              {client.billing_address && <DetailRow label="Billing address" value={client.billing_address} />}
+            </div>
             <p className="border-t pt-3 text-xs text-slate-400 dark:text-slate-500">
               Last updated {formatDate(client.updated_at)}
             </p>

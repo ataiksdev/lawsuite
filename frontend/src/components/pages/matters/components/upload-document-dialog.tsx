@@ -258,7 +258,7 @@ export function UploadDocumentDialog({ open, onOpenChange, matterId, onUploaded 
                     {formatBytes(selectedFile.size)} · {selectedFile.type || 'Unknown type'}
                   </p>
                 </div>
-                <button
+                <button aria-label="Remove selected file"
                   type="button"
                   className="shrink-0 text-slate-400 hover:text-red-500 transition-colors"
                   onClick={(e) => { e.stopPropagation(); setSelectedFile(null); setDocumentName(''); }}
@@ -330,9 +330,9 @@ export function UploadDocumentDialog({ open, onOpenChange, matterId, onUploaded 
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>Document Type</Label>
+                  <Label htmlFor="upload-document-document-type">Document Type</Label>
                   <Select value={docType} onValueChange={(v) => setDocType(v as BackendDocumentType)}>
-                    <SelectTrigger className="h-9">
+                    <SelectTrigger id="upload-document-document-type" className="h-9">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

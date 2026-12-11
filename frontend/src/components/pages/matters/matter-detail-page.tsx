@@ -791,9 +791,9 @@ function GenerateTemplateDialog({
           ) : (
             <>
               <div className="space-y-2">
-                <Label>Template</Label>
+                <Label htmlFor="matter-detail-template">Template</Label>
                 <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
-                  <SelectTrigger>
+                  <SelectTrigger id="matter-detail-template">
                     <SelectValue placeholder="Choose a template" />
                   </SelectTrigger>
                   <SelectContent>
@@ -816,12 +816,12 @@ function GenerateTemplateDialog({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Document Type</Label>
+                  <Label htmlFor="matter-detail-document-type">Document Type</Label>
                   <Select
                     value={documentType}
                     onValueChange={(value) => setDocumentType(value as BackendDocumentType)}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="matter-detail-document-type">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

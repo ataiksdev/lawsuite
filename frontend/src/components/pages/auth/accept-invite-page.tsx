@@ -279,7 +279,7 @@ export function AcceptInvitePage() {
                       className="h-10 pr-10"
                       autoComplete="new-password"
                     />
-                    <button
+                    <button aria-label={showPassword ? 'Hide password' : 'Show password'}
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
@@ -323,7 +323,7 @@ export function AcceptInvitePage() {
                       className="h-10 pr-10"
                       autoComplete="new-password"
                     />
-                    <button
+                    <button aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                       className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"

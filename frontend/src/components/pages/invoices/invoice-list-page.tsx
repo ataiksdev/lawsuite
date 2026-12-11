@@ -188,7 +188,7 @@ export function InvoiceListPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger aria-label="Filter by status" className="w-full sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -271,7 +271,7 @@ export function InvoiceListPage() {
                       <TableCell className="text-slate-500">{invoice.issue_date}</TableCell>
                       <TableCell>
                         {invoice.status === 'draft' && invoice.line_items.length === 0 && (
-                          <Button
+                          <Button aria-label="Delete draft invoice"
                             size="icon" variant="ghost" className="h-7 w-7 text-red-500 hover:text-red-600"
                             disabled={deletingId === invoice.id}
                             onClick={(e) => { e.stopPropagation(); void handleDeleteEmpty(invoice.id); }}

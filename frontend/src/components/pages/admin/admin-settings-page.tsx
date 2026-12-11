@@ -42,6 +42,27 @@ interface OrgDetails {
   bank_account_number?: string | null;
   invoice_terms?: string | null;
   brand_color?: string | null;
+  matter_ref_pattern?: string | null;
+  timezone?: string | null;
+}
+
+const DEFAULT_REF_PATTERN = 'MAT-{YYYY}-{NNNN}';
+
+// Zones Nigerian firms are most likely to need, with the full list after them.
+const COMMON_TIME_ZONES = ['Africa/Lagos', 'Africa/Accra', 'Africa/Nairobi', 'Africa/Johannesburg', 'Europe/London', 'America/New_York'];
+
+function allTimeZones(): string[] {
+  const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] };
+  const rest = intl.supportedValuesOf ? intl.supportedValuesOf('timeZone') : [];
+  return [...COMMON_TIME_ZONES, ...rest.filter((z) => !COMMON_TIME_ZONES.includes(z))];
+}
+
+function previewReference(pattern: string): string {
+  const year = String(new Date().getFullYear());
+  return (pattern || DEFAULT_REF_PATTERN)
+    .replace(/\{YYYY\}/g, year)
+    .replace(/\{YY\}/g, year.slice(-2))
+    .replace(/\{(N+)\}/g, (_m, n: string) => '1'.padStart(n.length, '0'));
 }
 
 const DEFAULT_BRAND_COLOR = '#1f3a5f';
@@ -101,6 +122,8 @@ function AdminSettingsContent() {
   const [bankAccountNumber, setBankAccountNumber] = useState('');
   const [invoiceTerms, setInvoiceTerms] = useState('');
   const [brandColor, setBrandColor] = useState('');
+  const [refPattern, setRefPattern] = useState('');
+  const [timeZone, setTimeZone] = useState('Africa/Lagos');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
@@ -126,6 +149,8 @@ function AdminSettingsContent() {
         setBankAccountNumber(data.bank_account_number || '');
         setInvoiceTerms(data.invoice_terms || '');
         setBrandColor(data.brand_color || '');
+        setRefPattern(data.matter_ref_pattern || '');
+        setTimeZone(data.timezone || 'Africa/Lagos');
       } catch {
         // Use store data as fallback
         if (organisation) {
@@ -149,7 +174,9 @@ function AdminSettingsContent() {
     bankAccountName.trim() !== (orgDetails?.bank_account_name ?? '') ||
     bankAccountNumber.trim() !== (orgDetails?.bank_account_number ?? '') ||
     invoiceTerms.trim() !== (orgDetails?.invoice_terms ?? '') ||
-    brandColor.trim().toLowerCase() !== (orgDetails?.brand_color ?? '');
+    brandColor.trim().toLowerCase() !== (orgDetails?.brand_color ?? '') ||
+    refPattern.trim() !== (orgDetails?.matter_ref_pattern ?? '') ||
+    timeZone !== (orgDetails?.timezone ?? 'Africa/Lagos');
 
   const applyUpdatedOrg = (updated: OrgDetails) => {
     setOrgDetails(updated);
@@ -164,6 +191,8 @@ function AdminSettingsContent() {
     setBankAccountNumber(updated.bank_account_number || '');
     setInvoiceTerms(updated.invoice_terms || '');
     setBrandColor(updated.brand_color || '');
+    setRefPattern(updated.matter_ref_pattern || '');
+    setTimeZone(updated.timezone || 'Africa/Lagos');
     // Update the auth store so the sidebar name/logo refresh immediately
     if (organisation) {
       setOrganisation({
@@ -173,6 +202,8 @@ function AdminSettingsContent() {
         address: updated.address ?? undefined,
         phone: updated.phone ?? undefined,
         website: updated.website ?? undefined,
+        matter_ref_pattern: updated.matter_ref_pattern ?? undefined,
+        timezone: updated.timezone ?? undefined,
       });
     }
   };
@@ -197,6 +228,10 @@ function AdminSettingsContent() {
       toast.error('Brand colour must be a hex colour such as #1f3a5f.');
       return;
     }
+    if (refPattern.trim() && !/\{N+\}/.test(refPattern)) {
+      toast.error('The reference pattern needs a number part such as {NNNN}.');
+      return;
+    }
     setIsSaving(true);
     setError('');
     try {
@@ -213,6 +248,8 @@ function AdminSettingsContent() {
         bank_account_number: account,
         invoice_terms: invoiceTerms.trim(),
         brand_color: brandColor.trim().toLowerCase(),
+        matter_ref_pattern: refPattern.trim(),
+        timezone: timeZone,
       });
       applyUpdatedOrg(updated);
       toast.success('Organisation details updated.');
@@ -497,6 +534,46 @@ function AdminSettingsContent() {
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">Shown on invoice and report letterheads.</p>
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Matters and dates</Label>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="org-ref-pattern">Matter reference format</Label>
+                    <Input
+                      id="org-ref-pattern"
+                      value={refPattern}
+                      maxLength={50}
+                      onChange={(e) => setRefPattern(e.target.value)}
+                      placeholder={DEFAULT_REF_PATTERN}
+                      aria-describedby="org-ref-pattern-hint"
+                    />
+                    <p id="org-ref-pattern-hint" className="text-xs text-slate-400">
+                      {'{YYYY}'} is the year, {'{YY}'} its last two digits, and {'{NNN}'} the running number. Your next new matter
+                      would look like <span className="font-mono text-slate-600 dark:text-slate-300">{previewReference(refPattern.trim())}</span>.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="org-timezone">Time zone</Label>
+                    <select
+                      id="org-timezone"
+                      value={timeZone}
+                      onChange={(e) => setTimeZone(e.target.value)}
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-describedby="org-timezone-hint"
+                    >
+                      {allTimeZones().map((zone) => (
+                        <option key={zone} value={zone}>
+                          {zone.replace(/_/g, ' ')}
+                        </option>
+                      ))}
+                    </select>
+                    <p id="org-timezone-hint" className="text-xs text-slate-400">
+                      Court dates and reminders show in this time zone on every device.
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-2">

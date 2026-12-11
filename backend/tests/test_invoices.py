@@ -672,7 +672,12 @@ async def test_send_invoice_to_client_by_email(client: AsyncClient, mock_resend,
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 1_000_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,
@@ -718,7 +723,12 @@ async def test_send_invoice_reports_when_email_is_not_set_up(client: AsyncClient
         json={
             "client_id": client_id,
             "line_items": [
-                {"kind": "professional_fee", "description": "Fee", "unit_amount_kobo": 500_000, "matter_id": matter_a_id}
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 500_000,
+                    "matter_id": matter_a_id,
+                }
             ],
         },
         headers=headers,

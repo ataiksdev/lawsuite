@@ -919,9 +919,7 @@ class InvoiceService:
                 detail="Issue the invoice before sending it to the client",
             )
         if invoice.status == InvoiceStatus.void:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A void invoice can't be sent"
-            )
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A void invoice can't be sent")
 
         client_result = await self.db.execute(select(Client).where(Client.id == invoice.client_id))
         client = client_result.scalar_one()

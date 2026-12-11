@@ -21,6 +21,7 @@ import {
   Upload,
   User,
   Wand2,
+  HardDrive,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,8 @@ import {
 } from '@/lib/api/matters';
 import { listMembers, type MemberSummary } from '@/lib/api/members';
 import { getGoogleIntegrationStatus } from '@/lib/api/integrations';
+import { useAuthStore } from '@/lib/auth-store';
+import { UserRole } from '@/lib/types';
 import { listCalendarEvents, type BackendCalendarEvent } from '@/lib/api/calendar';
 import { formatFirmDate, formatFirmDateTime, formatFirmShortDateTime } from '@/lib/datetime';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -1028,6 +1031,7 @@ export function MatterDetailPage() {
   // usable — checked proactively so the user sees a disabled state instead
   // of opening a dialog only to have it fail.
   const [googleConnected, setGoogleConnected] = useState<boolean | null>(null);
+  const isAdmin = useAuthStore((state) => state.user?.role === UserRole.ADMIN);
   // Remember the open tab per matter, so coming back from an invoice or the
   // edit form lands where the lawyer left off.
   const tabStorageKey = matterId ? `lawmate.matterTab.${matterId}` : null;
@@ -1489,7 +1493,37 @@ export function MatterDetailPage() {
                   ) : null}
                 </div>
 
+                {/* Documents live in the firm's own Google Drive. Without it,
+                    say so plainly instead of offering buttons that fail. */}
+                {googleConnected === false && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/20">
+                    <div className="flex items-start gap-3">
+                      <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+                      <div className="min-w-0 space-y-2">
+                        <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                          Connect Google Drive to keep documents for this matter
+                        </p>
+                        <p className="text-sm text-amber-800 dark:text-amber-300">
+                          Lawmate saves each matter&apos;s files in a folder in your firm&apos;s own Google Drive, so client
+                          documents stay in your account.
+                          {isAdmin ? '' : ' Ask an admin in your firm to connect it.'}
+                        </p>
+                        {isAdmin && (
+                          <Button
+                            size="sm"
+                            className="h-8 bg-emerald-600 text-xs text-white hover:bg-emerald-700"
+                            onClick={() => navigate('/admin/integrations')}
+                          >
+                            Connect Google Drive
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* ── Toolbar ── */}
+                {googleConnected !== false && (
                 <div className="flex flex-wrap gap-2">
                   {/* On mobile: collapse secondary actions into a dropdown */}
                   {/* Linking an existing Drive folder needs full Drive access, which
@@ -1548,7 +1582,7 @@ export function MatterDetailPage() {
                             variant="outline"
                             size="sm"
                             className="h-8 text-xs"
-                            disabled={googleConnected === false}
+                            disabled={googleConnected === null}
                             onClick={() => setIsDriveFilesDialogOpen(true)}
                           >
                             <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
@@ -1556,9 +1590,9 @@ export function MatterDetailPage() {
                           </Button>
                         </span>
                       </TooltipTrigger>
-                      {googleConnected === false && (
+                      {googleConnected === null && (
                         <TooltipContent className="text-xs">
-                          Connect Google Workspace in Admin → Integrations to use this
+                          Checking the Google Drive connection
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -1569,7 +1603,7 @@ export function MatterDetailPage() {
                             variant="outline"
                             size="sm"
                             className="h-8 text-xs"
-                            disabled={googleConnected === false}
+                            disabled={googleConnected === null}
                             onClick={() => setIsGenerateDialogOpen(true)}
                           >
                             <Wand2 className="mr-1.5 h-3.5 w-3.5" />
@@ -1577,9 +1611,9 @@ export function MatterDetailPage() {
                           </Button>
                         </span>
                       </TooltipTrigger>
-                      {googleConnected === false && (
+                      {googleConnected === null && (
                         <TooltipContent className="text-xs">
-                          Connect Google Workspace in Admin → Integrations to use this
+                          Checking the Google Drive connection
                         </TooltipContent>
                       )}
                     </Tooltip>
@@ -1604,10 +1638,10 @@ export function MatterDetailPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsDriveFilesDialogOpen(true)}>
+                      <DropdownMenuItem disabled={googleConnected === null} onClick={() => setIsDriveFilesDialogOpen(true)}>
                         <ExternalLink className="mr-2 h-4 w-4" /> Browse Drive
                       </DropdownMenuItem>
-                      <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsGenerateDialogOpen(true)}>
+                      <DropdownMenuItem disabled={googleConnected === null} onClick={() => setIsGenerateDialogOpen(true)}>
                         <Wand2 className="mr-2 h-4 w-4" /> From Template
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setIsLinkDialogOpen(true)}>
@@ -1616,6 +1650,7 @@ export function MatterDetailPage() {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
+                )}
               </div>
 
               {documentsLoading ? (
@@ -1623,9 +1658,11 @@ export function MatterDetailPage() {
               ) : documentsError ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">{documentsError}</p>
               ) : documents.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  No documents are linked to this matter yet.
-                </p>
+                googleConnected === false ? null : (
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    No documents for this matter yet. Use Upload to add the first one.
+                  </p>
+                )
               ) : (
                 <div className="space-y-3">
                   {documents.map((document) => {

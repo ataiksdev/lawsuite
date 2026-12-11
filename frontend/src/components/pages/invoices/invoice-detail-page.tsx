@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  ArrowLeft, Loader2, Plus, Pencil, Trash2, Download, Send, Ban, FileCheck, ShieldAlert, Wallet,
+  ArrowLeft, Loader2, Plus, Pencil, Trash2, Download, Send, Ban, FileCheck, ShieldAlert, Wallet, Mail,
+  MessageCircle, MoreHorizontal,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatNaira } from '@/lib/utils';
@@ -10,8 +11,10 @@ import { navigate, useRouteParams } from '@/lib/router';
 import { useAuthStore } from '@/lib/auth-store';
 import { UserRole } from '@/lib/types';
 import { handleApiError, extractErrorMessage } from '@/lib/error-utils';
+import { formatCalendarDate, formatFirmDate, firmTodayInput } from '@/lib/datetime';
 import {
   getInvoice, issueInvoice, voidInvoice, deleteInvoice, markServed, deleteLineItem, updateInvoice, getInvoicePdfBlob,
+  sendInvoiceToClient,
   type BackendInvoice, type BackendInvoiceLineItem,
 } from '@/lib/api/invoices';
 import { listPayments, type BackendPayment } from '@/lib/api/invoice-payments';
@@ -28,6 +31,13 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 import { InvoiceStatusBadge } from './components/invoice-status-badge';
 import { LineItemFormDialog } from './components/line-item-form-dialog';
@@ -57,6 +67,15 @@ function whtBaseKobo(inv: BackendInvoice): number {
     .reduce((sum, li) => sum + li.amount_kobo, 0);
 }
 
+/** A Nigerian phone number in the form WhatsApp links need: 2348012345678. */
+function whatsAppNumber(phone?: string | null): string {
+  if (!phone) return '';
+  let digits = phone.replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length === 11) digits = `234${digits.slice(1)}`;
+  return digits.length >= 10 ? digits : '';
+}
+
 function percentFromKobo(amountKobo: number, baseKobo: number, fallbackPercent: number): string {
   if (baseKobo <= 0) return fallbackPercent.toFixed(2);
   return ((amountKobo / baseKobo) * 100).toFixed(2);
@@ -83,7 +102,11 @@ export function InvoiceDetailPage() {
   const [voidReason, setVoidReason] = useState('');
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showServedDialog, setShowServedDialog] = useState(false);
-  const [servedAtInput, setServedAtInput] = useState(() => new Date().toISOString().slice(0, 10));
+  const [servedAtInput, setServedAtInput] = useState(firmTodayInput);
+  const [showIssueDialog, setShowIssueDialog] = useState(false);
+  const [showSendDialog, setShowSendDialog] = useState(false);
+  const [sendTo, setSendTo] = useState('');
+  const [sendMessage, setSendMessage] = useState('');
   const [vatOverride, setVatOverride] = useState('');
   const [whtOverride, setWhtOverride] = useState('');
   const [dueDateInput, setDueDateInput] = useState('');
@@ -174,13 +197,46 @@ export function InvoiceDetailPage() {
     try {
       const updated = await issueInvoice(invoice.id);
       setInvoice(updated);
-      toast.success(`Invoice issued as ${updated.number}`);
+      setShowIssueDialog(false);
+      toast.success(`Invoice issued as ${updated.number}`, {
+        action: { label: 'Send to client', onClick: () => openSendDialog() },
+      });
     } catch (err) {
       handleApiError(err, 'Unable to issue invoice.');
     } finally {
       setBusyAction(null);
     }
   };
+
+  const openSendDialog = () => {
+    setSendTo(client?.email || '');
+    setSendMessage('');
+    setShowSendDialog(true);
+  };
+
+  const handleSend = async () => {
+    const to = sendTo.trim();
+    if (!to) return;
+    setBusyAction('send');
+    try {
+      const result = await sendInvoiceToClient(invoice.id, { to, message: sendMessage.trim() || undefined });
+      toast.success(`Invoice emailed to ${result.sent_to}`);
+      setShowSendDialog(false);
+    } catch (err) {
+      handleApiError(err, 'Unable to email the invoice.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const whatsAppHref = (() => {
+    const amount = formatNaira(invoice.net_payable_kobo, invoice.currency);
+    const due = invoice.due_date ? `, due ${formatCalendarDate(invoice.due_date)}` : '';
+    const greeting = client?.name ? `Dear ${client.name}, ` : '';
+    const text = `${greeting}please find our invoice ${invoice.number ?? ''} for ${amount}${due}. I will send the PDF here.`;
+    const number = whatsAppNumber(client?.phone);
+    return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+  })();
 
   const handleVoid = async () => {
     setBusyAction('void');
@@ -212,7 +268,8 @@ export function InvoiceDetailPage() {
   const handleMarkServed = async () => {
     setBusyAction('serve');
     try {
-      const servedAtIso = servedAtInput ? new Date(servedAtInput).toISOString() : undefined;
+      // A date only: record noon UTC so it reads as the same day everywhere.
+      const servedAtIso = servedAtInput ? `${servedAtInput}T12:00:00Z` : undefined;
       const updated = await markServed(invoice.id, servedAtIso);
       setInvoice(updated);
       toast.success('Marked as served');
@@ -323,13 +380,15 @@ export function InvoiceDetailPage() {
             <InvoiceStatusBadge status={invoice.status} />
           </div>
           <p className="page-description">
-            {client?.name || '—'} · Issued {invoice.issue_date}
-            {!isDraft && invoice.due_date && ` · Due ${invoice.due_date}`}
+            {client?.name || 'Client'} ·{' '}
+            {isDraft ? `Created ${formatFirmDate(invoice.created_at)}` : `Issued ${formatCalendarDate(invoice.issue_date)}`}
+            {!isDraft && invoice.due_date && ` · Due ${formatCalendarDate(invoice.due_date)}`}
           </p>
           {isDraft && (
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs text-slate-500">Due date</span>
+              <Label htmlFor="invoice-due" className="text-xs font-normal text-slate-500">Due date</Label>
               <Input
+                id="invoice-due"
                 type="date"
                 value={dueDateInput}
                 onChange={(e) => setDueDateInput(e.target.value)}
@@ -359,12 +418,24 @@ export function InvoiceDetailPage() {
             <Button
               size="sm"
               disabled={busyAction === 'issue' || invoice.line_items.length === 0}
-              onClick={() => void handleIssue()}
+              onClick={() => setShowIssueDialog(true)}
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
-              {busyAction === 'issue' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Send className="mr-1.5 h-3.5 w-3.5" />}
+              <Send className="mr-1.5 h-3.5 w-3.5" />
               Issue
             </Button>
+          )}
+          {!isDraft && invoice.status !== 'void' && (
+            <>
+              <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={openSendDialog}>
+                <Mail className="mr-1.5 h-3.5 w-3.5" /> Send to client
+              </Button>
+              <Button size="sm" variant="outline" asChild>
+                <a href={whatsAppHref} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="mr-1.5 h-3.5 w-3.5" /> WhatsApp
+                </a>
+              </Button>
+            </>
           )}
           {canRecordPayment && (
             <Button size="sm" variant="outline" onClick={() => setShowPaymentDialog(true)}>
@@ -374,7 +445,7 @@ export function InvoiceDetailPage() {
           {canMarkServed && (
             <Button
               size="sm" variant="outline"
-              onClick={() => { setServedAtInput(new Date().toISOString().slice(0, 10)); setShowServedDialog(true); }}
+              onClick={() => { setServedAtInput(firmTodayInput()); setShowServedDialog(true); }}
             >
               <FileCheck className="mr-1.5 h-3.5 w-3.5" />
               Mark Served
@@ -384,15 +455,28 @@ export function InvoiceDetailPage() {
             {busyAction === 'pdf' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-1.5 h-3.5 w-3.5" />}
             Download PDF
           </Button>
-          {canVoid && (
-            <Button size="sm" variant="outline" className="text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => setShowVoidDialog(true)}>
-              <Ban className="mr-1.5 h-3.5 w-3.5" /> Void
-            </Button>
-          )}
-          {canDelete && (
-            <Button size="sm" variant="outline" className="text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => setShowDeleteDialog(true)}>
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
-            </Button>
+          {(canVoid || canDelete) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" aria-label="More invoice actions">
+                  <MoreHorizontal className="h-4 w-4" />
+                  <span className="ml-1.5 hidden sm:inline">More</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {canVoid && (
+                  <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => setShowVoidDialog(true)}>
+                    <Ban className="mr-2 h-4 w-4" /> Void invoice
+                  </DropdownMenuItem>
+                )}
+                {canVoid && canDelete && <DropdownMenuSeparator />}
+                {canDelete && (
+                  <DropdownMenuItem className="text-red-600 focus:text-red-700" onClick={() => setShowDeleteDialog(true)}>
+                    <Trash2 className="mr-2 h-4 w-4" /> Delete draft
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
@@ -402,8 +486,8 @@ export function InvoiceDetailPage() {
           Formal Bill of Charges.
           {invoice.served_at ? (
             <>
-              {' '}Served {new Date(invoice.served_at).toLocaleDateString()}
-              {invoice.eligible_to_sue_date && ` — eligible to pursue recovery from ${invoice.eligible_to_sue_date}.`}
+              {' '}Served {formatFirmDate(invoice.served_at)}.
+              {invoice.eligible_to_sue_date && ` You can sue to recover it from ${formatCalendarDate(invoice.eligible_to_sue_date)}.`}
             </>
           ) : (
             ' Not yet marked as served.'
@@ -423,9 +507,51 @@ export function InvoiceDetailPage() {
               )}
             </div>
             {invoice.line_items.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-400">No line items yet.</p>
+              <p className="py-8 text-center text-sm text-slate-400">
+                {isDraft ? 'No lines yet. Use Add Line Item to bill fees or disbursements.' : 'No line items.'}
+              </p>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+              <ul className="space-y-2 sm:hidden">
+                {invoice.line_items.map((item) => (
+                  <li key={item.id} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{item.description}</p>
+                        <p className="text-xs text-slate-500">
+                          {item.kind.replace('_', ' ')}
+                          {item.matter_id && matterTitleById.get(item.matter_id) ? ` · ${matterTitleById.get(item.matter_id)}` : ''}
+                        </p>
+                        {Number(item.quantity) !== 1 && (
+                          <p className="text-xs text-slate-500">
+                            {item.quantity} × {formatNaira(item.unit_amount_kobo, invoice.currency)}
+                          </p>
+                        )}
+                      </div>
+                      <p className="shrink-0 text-sm font-semibold tabular-nums">{formatNaira(item.amount_kobo, invoice.currency)}</p>
+                    </div>
+                    {isDraft && (
+                      <div className="mt-2 flex justify-end gap-1">
+                        <Button
+                          size="sm" variant="ghost" className="h-8 text-xs"
+                          onClick={() => { setEditingLineItem(item); setShowLineItemDialog(true); }}
+                        >
+                          <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <Button
+                          size="sm" variant="ghost" className="h-8 text-xs text-red-500 hover:text-red-600"
+                          disabled={busyAction === `delete-${item.id}`}
+                          onClick={() => void handleDeleteLineItem(item.id)}
+                        >
+                          {busyAction === `delete-${item.id}` ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1 h-3.5 w-3.5" />}
+                          Remove
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <div className="hidden overflow-x-auto sm:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -453,11 +579,12 @@ export function InvoiceDetailPage() {
                         {isDraft && (
                           <TableCell>
                             <div className="flex justify-end gap-1">
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setEditingLineItem(item); setShowLineItemDialog(true); }}>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`Edit line: ${item.description}`} onClick={() => { setEditingLineItem(item); setShowLineItemDialog(true); }}>
                                 <Pencil className="h-3.5 w-3.5" />
                               </Button>
                               <Button
                                 size="icon" variant="ghost" className="h-7 w-7 text-red-500 hover:text-red-600"
+                                aria-label={`Remove line: ${item.description}`}
                                 disabled={busyAction === `delete-${item.id}`}
                                 onClick={() => void handleDeleteLineItem(item.id)}
                               >
@@ -471,6 +598,7 @@ export function InvoiceDetailPage() {
                   </TableBody>
                 </Table>
               </div>
+              </>
             )}
           </CardContent>
         </Card>
@@ -519,11 +647,14 @@ export function InvoiceDetailPage() {
               ['Disbursements', invoice.disbursements_kobo],
               ['VAT', invoice.vat_kobo],
               ['Total', invoice.total_kobo],
-              ['Less: WHT', -invoice.wht_kobo],
+              ['Less: WHT', invoice.wht_kobo],
             ].map(([label, kobo]) => (
               <div key={label as string} className="flex items-center justify-between text-sm">
                 <span className="text-slate-500">{label}</span>
-                <span className="tabular-nums">{formatNaira(kobo as number, invoice.currency)}</span>
+                <span className="tabular-nums">
+                  {label === 'Less: WHT' && (kobo as number) > 0 ? '\u2212' : ''}
+                  {formatNaira(kobo as number, invoice.currency)}
+                </span>
               </div>
             ))}
             <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-sm font-semibold dark:border-slate-700">
@@ -552,7 +683,7 @@ export function InvoiceDetailPage() {
                   <div key={p.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3 text-sm dark:border-slate-800">
                     <div>
                       <p className="font-medium">{formatNaira(p.amount_kobo, invoice.currency)}</p>
-                      <p className="text-xs text-slate-400">{p.method.replace('_', ' ')} · {p.reference} · {new Date(p.paid_at).toLocaleDateString()}</p>
+                      <p className="text-xs text-slate-400">{p.method.replace('_', ' ')} · {p.reference} · {formatFirmDate(p.paid_at)}</p>
                       {!!p.wht_withheld_kobo && (
                         <p className="text-xs text-slate-400">
                           WHT withheld {formatNaira(p.wht_withheld_kobo, invoice.currency)}
@@ -607,13 +738,105 @@ export function InvoiceDetailPage() {
         onSave={() => void load()}
       />
 
+      <AlertDialog open={showIssueDialog} onOpenChange={setShowIssueDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Issue this invoice to {client?.name || 'the client'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Lawmate gives it the next invoice number. After that its lines can&apos;t be changed, only voided.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <dl className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+            <div className="flex justify-between gap-3">
+              <dt className="text-slate-500">Client</dt>
+              <dd className="text-right font-medium">{client?.name || 'Client'}</dd>
+            </div>
+            {invoice.matter_ids.length > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500">{invoice.matter_ids.length === 1 ? 'Matter' : 'Matters'}</dt>
+                <dd className="text-right">{invoice.matter_ids.map((id) => matterTitleById.get(id) || 'Matter').join(', ')}</dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-3">
+              <dt className="text-slate-500">Due</dt>
+              <dd className="text-right">{invoice.due_date ? formatCalendarDate(invoice.due_date) : 'On receipt'}</dd>
+            </div>
+            <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 dark:border-slate-800">
+              <dt className="font-medium">Net payable</dt>
+              <dd className="text-right font-semibold tabular-nums">{formatNaira(invoice.net_payable_kobo, invoice.currency)}</dd>
+            </div>
+          </dl>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busyAction === 'issue'}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busyAction === 'issue'}
+              onClick={(event) => { event.preventDefault(); void handleIssue(); }}
+            >
+              {busyAction === 'issue' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+              Issue invoice
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={showSendDialog} onOpenChange={setShowSendDialog}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Email invoice {invoice.number}</DialogTitle>
+            <DialogDescription>
+              The client gets the invoice as a PDF. Their replies come to your email.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => { event.preventDefault(); void handleSend(); }}
+          >
+            <div className="space-y-2">
+              <Label htmlFor="send-to">To</Label>
+              <Input
+                id="send-to"
+                type="email"
+                value={sendTo}
+                onChange={(e) => setSendTo(e.target.value)}
+                placeholder="client@example.com"
+              />
+              {!client?.email && (
+                <p className="text-xs text-slate-500">This client has no email saved. Type the address to send to.</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="send-message">Message (optional)</Label>
+              <Textarea
+                id="send-message"
+                value={sendMessage}
+                onChange={(e) => setSendMessage(e.target.value)}
+                rows={3}
+                placeholder="Thank you for your instructions."
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setShowSendDialog(false)}>Cancel</Button>
+              <Button
+                type="submit"
+                disabled={busyAction === 'send' || !sendTo.trim()}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {busyAction === 'send' ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Mail className="mr-1.5 h-3.5 w-3.5" />}
+                Send email
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog open={showVoidDialog} onOpenChange={setShowVoidDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Void this invoice?</AlertDialogTitle>
-            <AlertDialogDescription>This cannot be undone. Optionally provide a reason for the record.</AlertDialogDescription>
+            <AlertDialogDescription>This can&apos;t be undone. The invoice stays on record, marked void.</AlertDialogDescription>
           </AlertDialogHeader>
-          <Textarea value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="Reason (optional)" rows={2} />
+          <Textarea aria-label="Reason for voiding (optional)" value={voidReason} onChange={(e) => setVoidReason(e.target.value)} placeholder="Reason (optional)" rows={2} />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => void handleVoid()} disabled={busyAction === 'void'}>
@@ -628,7 +851,7 @@ export function InvoiceDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this draft invoice?</AlertDialogTitle>
             <AlertDialogDescription>
-              This invoice has no line items and is permanently deleted, not archived — this cannot be undone.
+              This draft has no lines. Deleting it removes it for good.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -645,10 +868,10 @@ export function InvoiceDetailPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Mark as served?</AlertDialogTitle>
             <AlertDialogDescription>
-              Records the date this Bill of Charges was served on the client — defaults to today, but can be backdated.
+              Records the date this bill of charges was served on the client. It defaults to today and can be an earlier date.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <Input type="date" value={servedAtInput} onChange={(e) => setServedAtInput(e.target.value)} />
+          <Input type="date" aria-label="Date served" value={servedAtInput} onChange={(e) => setServedAtInput(e.target.value)} />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleMarkServed()} disabled={busyAction === 'serve'}>

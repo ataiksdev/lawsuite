@@ -146,6 +146,11 @@ export async function voidInvoice(invoiceId: string, reason?: string) {
   return apiClient.post<BackendInvoice>(`/invoices/${invoiceId}/void`, { reason });
 }
 
+/** Email an issued invoice, with its PDF, to the client (or the address given). */
+export async function sendInvoiceToClient(invoiceId: string, payload: { to?: string; message?: string }) {
+  return apiClient.post<{ sent_to: string }>(`/invoices/${invoiceId}/send`, payload);
+}
+
 export async function markServed(invoiceId: string, servedAt?: string) {
   return apiClient.post<BackendInvoice>(`/invoices/${invoiceId}/mark-served`, { served_at: servedAt });
 }

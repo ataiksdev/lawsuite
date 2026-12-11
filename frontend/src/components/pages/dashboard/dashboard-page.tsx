@@ -139,14 +139,14 @@ function StatCard({
       onClick={onClick}
     >
       <CardContent className="p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-primary truncate">{label}</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-primary truncate">{label}</p>
         {loading ? (
           <Skeleton className="h-7 w-16 mt-1.5" />
         ) : (
           <p className="text-[26px] leading-tight font-semibold text-foreground tabular-nums mt-0.5">{value}</p>
         )}
         {sub && !loading && (
-          <p className="text-[11px] text-muted-foreground truncate mt-1">{sub}</p>
+          <p className="text-xs text-muted-foreground truncate mt-1">{sub}</p>
         )}
       </CardContent>
     </Card>
@@ -414,7 +414,7 @@ export function DashboardPage() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <Badge className={cn('border text-[10px] font-semibold px-1.5 py-0', getPriorityColor(task.priority))}>
+                        <Badge className={cn('border text-xs font-semibold px-1.5 py-0', getPriorityColor(task.priority))}>
                           {task.priority}
                         </Badge>
                         <span className="text-xs text-emerald-700 dark:text-primary font-medium whitespace-nowrap">

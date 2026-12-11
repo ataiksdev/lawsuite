@@ -34,7 +34,7 @@ function nextPeriod(period: SummaryPeriod): SummaryPeriod {
 
 function PeriodBadge({ period }: { period: SummaryPeriod }) {
   return (
-    <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-slate-400">
+    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-slate-400">
       <RotateCw className="h-3 w-3" />
       {PERIOD_LABELS[period]}
     </span>

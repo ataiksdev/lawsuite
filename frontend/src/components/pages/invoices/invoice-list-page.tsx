@@ -7,7 +7,8 @@ import { navigate } from '@/lib/router';
 import { formatNaira } from '@/lib/utils';
 import { useAuthStore } from '@/lib/auth-store';
 import { UserRole } from '@/lib/types';
-import { handleApiError } from '@/lib/error-utils';
+import { LoadError } from '@/components/shared/load-error';
+import { extractErrorMessage, handleApiError } from '@/lib/error-utils';
 import { listInvoices, deleteInvoice, type BackendInvoice, type InvoiceStatus } from '@/lib/api/invoices';
 import { listMatters, type BackendMatter } from '@/lib/api/matters';
 import { listClients, type BackendClient } from '@/lib/api/clients';
@@ -61,6 +62,8 @@ export function InvoiceListPage() {
   const [clients, setClients] = useState<BackendClient[]>([]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [showNewInvoiceDialog, setShowNewInvoiceDialog] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -85,6 +88,7 @@ export function InvoiceListPage() {
     let cancelled = false;
     async function load() {
       setIsLoading(true);
+      setLoadError(null);
       try {
         const [invoicesRes, mattersRes, clientsRes] = await Promise.all([
           listInvoices({ page_size: 100 }),
@@ -97,14 +101,14 @@ export function InvoiceListPage() {
           setClients(clientsRes.items);
         }
       } catch (err) {
-        if (!cancelled) handleApiError(err, 'Unable to load invoices right now.');
+        if (!cancelled) setLoadError(extractErrorMessage(err, 'Unable to load invoices right now.'));
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
     void load();
     return () => { cancelled = true; };
-  }, [isAdmin]);
+  }, [isAdmin, reloadKey]);
 
   const matterTitleById = useMemo(() => {
     const map = new Map<string, string>();
@@ -206,6 +210,8 @@ export function InvoiceListPage() {
             <Loader2 className="h-4 w-4 animate-spin" /> Loading invoices...
           </CardContent>
         </Card>
+      ) : loadError ? (
+        <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : filteredInvoices.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
@@ -249,7 +255,7 @@ export function InvoiceListPage() {
                             <span className="text-xs text-slate-400">—</span>
                           ) : (
                             invoice.matter_ids.map((id) => (
-                              <Badge key={id} variant="outline" className="text-[10px]">
+                              <Badge key={id} variant="outline" className="text-xs">
                                 {matterTitleById.get(id) || id.slice(0, 8)}
                               </Badge>
                             ))

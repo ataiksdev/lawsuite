@@ -347,7 +347,7 @@ export function InvoiceDetailPage() {
           {invoice.matter_ids.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {invoice.matter_ids.map((id) => (
-                <span key={id} className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-400">
+                <span key={id} className="rounded-full border border-slate-200 px-2 py-0.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400">
                   {matterTitleById.get(id) || id.slice(0, 8)}
                 </span>
               ))}

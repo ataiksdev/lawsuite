@@ -398,7 +398,7 @@ export function MatterListPage() {
               <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" />
               Filters
               {(clientFilter !== 'all' || assigneeFilter !== 'all') && (
-                <span className="ml-1 h-4 w-4 rounded-full bg-emerald-600 text-white text-[9px] flex items-center justify-center">
+                <span className="ml-1 h-4 w-4 rounded-full bg-emerald-600 text-white text-xs flex items-center justify-center">
                   {(clientFilter !== 'all' ? 1 : 0) + (assigneeFilter !== 'all' ? 1 : 0)}
                 </span>
               )}
@@ -658,12 +658,12 @@ export function MatterListPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="mb-1 flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-medium text-slate-400">
+                          <span className="font-mono text-xs font-medium text-slate-400">
                             {matter.reference_no}
                           </span>
                           <Badge
                             variant="outline"
-                            className={cn('border text-[10px]', statusBadgeClass(matter.status))}
+                            className={cn('border text-xs', statusBadgeClass(matter.status))}
                           >
                             {statusLabel(matter.status)}
                           </Badge>
@@ -674,7 +674,7 @@ export function MatterListPage() {
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Badge
                             variant="outline"
-                            className={cn('border text-[10px]', matterTypeBadgeClass(matter.matter_type))}
+                            className={cn('border text-xs', matterTypeBadgeClass(matter.matter_type))}
                           >
                             {matterTypeLabel(matter.matter_type)}
                           </Badge>

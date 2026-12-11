@@ -261,7 +261,7 @@ function EventCard({ event, matterById, syncingId, deletingId, onSync, onDelete,
         {/* Title + badge */}
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight">{event.title}</p>
-          <Badge className={cn('border text-[10px] shrink-0', eventBadgeStyle(event.event_type))}>
+          <Badge className={cn('border text-xs shrink-0', eventBadgeStyle(event.event_type))}>
             {EVENT_LABELS[event.event_type]}
           </Badge>
         </div>

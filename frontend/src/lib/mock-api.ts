@@ -238,6 +238,15 @@ const state = {
   taskWatchers: {} as Record<string, TaskWatcher[]>,
   taskDocumentLinks: {} as Record<string, Document[]>,
   reports: [] as ReportRecord[],
+  notificationPreferences: {
+    matter_updates: true,
+    task_assigned: true,
+    task_due_soon: true,
+    calendar_event_due: true,
+    document_shared: true,
+    weekly_digest: false,
+    marketing_emails: false,
+  } as Record<string, boolean>,
   googleConnected: mockIntegrations.find((i) => i.slug === 'google-workspace')?.is_connected ?? false,
 };
 
@@ -393,6 +402,19 @@ export function resolveMockRequest(
   if (method === 'DELETE' && (m = p.match(/^\/matters\/[^/]+\/tasks\/([^/]+)$/))) {
     state.tasks = state.tasks.filter((t) => t.id !== m![1]);
     return { handled: true, data: undefined };
+  }
+  if (method === 'GET' && p === '/tasks/board') {
+    const board = state.tasks.map((t) => {
+      const matter = state.matters.find((mm) => mm.id === t.matter_id);
+      const client = state.clients.find((c) => c.id === matter?.client_id);
+      return {
+        ...t,
+        matter_title: matter?.title ?? '',
+        matter_reference_no: matter?.reference_no ?? '',
+        client_name: client?.name ?? '',
+      };
+    });
+    return { handled: true, data: board };
   }
   if (method === 'GET' && p === '/tasks/overdue') {
     const now = Date.now();
@@ -753,6 +775,32 @@ export function resolveMockRequest(
         paystack_customer_code: null, paystack_public_key: 'pk_test_demo', can_cancel: false,
       },
     };
+  }
+  // ── Demo-mode stand-ins for admin pages (no invoices / audit entries) ──
+  if (method === 'GET' && p === '/invoices') {
+    return { handled: true, data: paginate([], params) };
+  }
+  if (method === 'GET' && p === '/invoices/dashboard-summary') {
+    return {
+      handled: true,
+      data: {
+        outstanding_kobo: 0,
+        overdue_kobo: 0,
+        expected_kobo: 0,
+        paid_period_kobo: 0,
+        professional_fees_expected_kobo: 0,
+        professional_fees_received_kobo: 0,
+        status_counts: {},
+        attention_items: [],
+      },
+    };
+  }
+  if (method === 'GET' && p === '/audit-logs') {
+    return { handled: true, data: paginate([], params) };
+  }
+  if (p === '/auth/me/notification-preferences') {
+    if (method === 'PATCH') Object.assign(state.notificationPreferences, b);
+    return { handled: true, data: state.notificationPreferences };
   }
   if (p === '/billing/history' && method === 'GET') {
     return { handled: true, data: [] };

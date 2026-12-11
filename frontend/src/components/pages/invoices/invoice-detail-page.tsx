@@ -42,6 +42,7 @@ import {
 import { InvoiceStatusBadge } from './components/invoice-status-badge';
 import { LineItemFormDialog } from './components/line-item-form-dialog';
 import { PaymentFormDialog } from './components/payment-form-dialog';
+import { PageSkeleton } from '@/components/shared/list-skeleton';
 
 function DetailRow({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -164,11 +165,7 @@ export function InvoiceDetailPage() {
 
   if (isLoading) {
     return (
-      <Card className="border-dashed">
-        <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading invoice...
-        </CardContent>
-      </Card>
+      <PageSkeleton label="Loading invoice" />
     );
   }
 

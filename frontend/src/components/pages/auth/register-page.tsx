@@ -351,11 +351,11 @@ export function RegisterPage() {
                 />
                 <Label htmlFor="agree-terms" className="block text-xs leading-relaxed text-slate-600 dark:text-slate-400 cursor-pointer">
                   I agree to the{' '}
-                  <a href="#/terms" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
+                  <a href="/terms" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Terms of Service
                   </a>{' '}
                   and{' '}
-                  <a href="#/privacy" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
+                  <a href="/privacy" target="_blank" rel="noopener" className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline">
                     Privacy Policy
                   </a>
                 </Label>

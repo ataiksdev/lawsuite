@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 import { NewInvoiceDialog } from './components/new-invoice-dialog';
 import { InvoiceStatusBadge } from './components/invoice-status-badge';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 type StatusFilter = 'all' | InvoiceStatus;
 
@@ -205,11 +206,7 @@ export function InvoiceListPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-dashed">
-          <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading invoices...
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={6} label="Loading invoices" />
       ) : loadError ? (
         <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : filteredInvoices.length === 0 ? (

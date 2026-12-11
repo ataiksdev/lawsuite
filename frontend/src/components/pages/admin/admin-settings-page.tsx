@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { CloudSyncSection } from './cloud-sync-section';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 interface OrgDetails {
   id: string;
@@ -351,10 +352,7 @@ function AdminSettingsContent() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="flex items-center gap-3 py-6">
-              <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-              <span className="text-sm text-slate-500">Loading organisation details...</span>
-            </div>
+            <ListSkeleton rows={4} label="Loading organisation details" />
           ) : (
             <form onSubmit={handleSave} className="space-y-5">
               {/* Logo */}

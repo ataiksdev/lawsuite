@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 
 import { NewInvoiceDialog } from '../invoices/components/new-invoice-dialog';
 import { InvoiceStatusBadge, STATUS_LABELS } from '../invoices/components/invoice-status-badge';
+import { CardsSkeleton } from '@/components/shared/list-skeleton';
 
 const STATUS_ORDER: (keyof typeof STATUS_LABELS)[] = [
   'draft', 'sent', 'part_paid', 'overdue', 'paid', 'void', 'written_off',
@@ -194,11 +195,7 @@ export function FinanceDashboardPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-dashed">
-          <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading dashboard...
-          </CardContent>
-        </Card>
+        <CardsSkeleton cards={3} label="Loading finance" />
       ) : !summary ? (
         <Card className="border-dashed">
           <CardContent className="py-16 text-center text-sm text-slate-500">Unable to load dashboard data.</CardContent>

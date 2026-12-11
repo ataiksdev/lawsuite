@@ -132,6 +132,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { CardsSkeleton } from '@/components/shared/list-skeleton';
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -1430,12 +1431,7 @@ export function KanbanPage() {
 
   if (isLoading) {
     return (
-      <Card className="border-slate-200/80">
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-500">Loading tasks…</span>
-        </CardContent>
-      </Card>
+      <CardsSkeleton cards={3} label="Loading tasks" />
     );
   }
 

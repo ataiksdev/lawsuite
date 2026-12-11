@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ListSkeleton, PageSkeleton } from '@/components/shared/list-skeleton';
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-NG', {
@@ -121,9 +122,7 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
         </div>
 
         {isLoading ? (
-          <div className="flex items-center gap-2 text-sm text-slate-400 py-4">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading matters…
-          </div>
+          <ListSkeleton rows={3} label="Loading matters" />
         ) : error ? (
           <div className="flex items-center gap-2 text-sm text-red-600 py-2">
             <AlertTriangle className="h-4 w-4" /> {error}
@@ -254,12 +253,7 @@ export function ClientDetailPage() {
 
   if (isLoading) {
     return (
-      <Card className="shadow-sm">
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-600 dark:text-slate-400">Loading client details…</span>
-        </CardContent>
-      </Card>
+      <PageSkeleton label="Loading client" />
     );
   }
 

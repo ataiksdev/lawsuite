@@ -50,6 +50,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { CardsSkeleton } from '@/components/shared/list-skeleton';
 
 const BADGE_CLASS: Record<string, string> = {
   free: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -443,12 +444,14 @@ export function BillingPage() {
         </Card>
       )}
 
-      {isLoading || isVerifyingCheckout ? (
+      {isLoading && !isVerifyingCheckout ? (
+        <CardsSkeleton cards={3} label="Loading your subscription" />
+      ) : isVerifyingCheckout ? (
         <Card className="border-slate-200/80 dark:border-slate-700/80">
           <CardContent className="flex items-center gap-3 py-10">
             <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
             <span className="text-sm text-slate-600 dark:text-slate-400">
-              {isVerifyingCheckout ? 'Confirming your Paystack payment...' : 'Loading subscription details...'}
+              Confirming your Paystack payment...
             </span>
           </CardContent>
         </Card>

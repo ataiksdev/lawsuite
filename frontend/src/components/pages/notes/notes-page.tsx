@@ -71,6 +71,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -740,12 +741,7 @@ export function NotesPage() {
       </div>
 
       {isLoading ? (
-        <Card>
-          <CardContent className="flex items-center gap-3 py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            <span className="text-sm text-slate-500">Loading notes…</span>
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={5} label="Loading notes" />
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
           {/* ── Left panel: list + filters — hidden on mobile when a note is open ── */}

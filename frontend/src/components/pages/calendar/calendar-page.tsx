@@ -42,6 +42,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { PageSkeleton } from '@/components/shared/list-skeleton';
 
 // ============================================================================
 // Constants & helpers
@@ -446,12 +447,7 @@ export function CalendarPage() {
 
   if (isLoading) {
     return (
-      <Card>
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-500 dark:text-slate-400">Loading calendar…</span>
-        </CardContent>
-      </Card>
+      <PageSkeleton label="Loading calendar" />
     );
   }
 

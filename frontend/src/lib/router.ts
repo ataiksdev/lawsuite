@@ -58,9 +58,25 @@ export const ROUTES: RouteDefinition[] = [
 // Navigation
 // ============================================================================
 
+/** Public pages that live at a real address (lawmate.com.ng/terms), not a hash. */
+export const PUBLIC_PATHS = ['/pricing', '/terms', '/privacy'] as const;
+
 export function navigate(path: string): void {
-  // Use replaceState-style by just setting hash
+  // On a real-path page such as /terms, move back to the app's root before
+  // setting the hash, so the address reads /#/login and not /terms#/login.
+  if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+    window.history.pushState(null, '', `/#${path}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
   window.location.hash = `#${path}`;
+}
+
+/** Whether a path is a page of the signed-in app (so signing in leads somewhere). */
+export function isAppPath(path: string): boolean {
+  const clean = path.split('?')[0];
+  if (ROUTES.some((route) => route.pattern.test(clean))) return true;
+  return /^\/(settings\/(integrations|billing)|platform|admin)\/?$/.test(clean);
 }
 
 export function replaceNavigation(path: string): void {

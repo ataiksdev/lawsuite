@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 const PAGE_SIZE = 50;
 
@@ -100,11 +101,7 @@ export function AuditLogPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-dashed">
-          <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading audit log...
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={6} label="Loading the audit log" />
       ) : loadError ? (
         <LoadError message={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
       ) : entries.length === 0 ? (

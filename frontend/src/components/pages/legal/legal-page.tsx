@@ -61,7 +61,7 @@ export function LegalPage({ path }: { path: string }) {
 
         <div className="mt-12 border-t border-border pt-6 text-sm text-muted-foreground">
           See also our{' '}
-          <a href={`#${other.path}`} className="font-medium text-primary hover:underline">{other.label}</a>.
+          <a href={other.path} className="font-medium text-primary hover:underline">{other.label}</a>.
         </div>
       </main>
     </div>

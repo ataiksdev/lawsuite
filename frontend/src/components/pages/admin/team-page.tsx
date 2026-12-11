@@ -74,6 +74,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 function getRoleBadge(role: UserRole) {
   switch (role) {
@@ -410,14 +411,7 @@ export function TeamPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-slate-200/80 dark:border-slate-700/80">
-          <CardContent className="flex items-center gap-3 py-10">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            <span className="text-sm text-slate-600 dark:text-slate-400">
-              Loading team members...
-            </span>
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={4} label="Loading team members" />
       ) : error ? (
         <Card className="border-slate-200/80 dark:border-slate-700/80">
           <CardContent className="space-y-4 py-8">

@@ -208,7 +208,7 @@ export function MatterEventsSection({ matterId }: { matterId: string }) {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-sm font-semibold text-slate-900">{event.title}</p>
-                      <Badge className={cn('border text-[10px]', eventStyle(event.event_type))}>
+                      <Badge className={cn('border text-xs', eventStyle(event.event_type))}>
                         {EVENT_LABELS[event.event_type]}
                       </Badge>
                     </div>

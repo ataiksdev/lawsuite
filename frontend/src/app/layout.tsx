@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Source_Serif_4 } from "next/font/google";
+import { Inter, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
@@ -7,8 +7,15 @@ import { Analytics } from "@vercel/analytics/next";
 import { HighContrastEffect } from "@/components/shared/high-contrast-effect";
 import { EnvironmentBanner, isTestEnvironment } from "@/components/shared/environment-banner";
 
+// UI text uses a clean sans; the serif is kept for headings and figures.
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin"],
+  display: "swap",
+});
+
 const sourceSerif = Source_Serif_4({
-  variable: "--font-serif",
+  variable: "--font-source-serif",
   subsets: ["latin"],
   style: ["normal", "italic"],
   display: "swap",
@@ -54,7 +61,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${sourceSerif.variable} font-sans antialiased bg-background text-foreground`}>
+      <body className={`${inter.variable} ${sourceSerif.variable} font-sans antialiased bg-background text-foreground`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

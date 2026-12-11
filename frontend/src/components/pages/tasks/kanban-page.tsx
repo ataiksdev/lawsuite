@@ -272,13 +272,13 @@ function TaskCard({
             {task.title}
           </p>
           {task.client_name && (
-            <p className="mt-0.5 text-[11px] text-slate-400 truncate">{task.client_name}</p>
+            <p className="mt-0.5 text-xs text-slate-400 truncate">{task.client_name}</p>
           )}
           <button
             type="button"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); navigate(`/matters/${task.matter_id}`); }}
-            className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:underline dark:text-emerald-400"
+            className="mt-0.5 inline-flex items-center gap-1 text-xs text-emerald-600 hover:underline dark:text-emerald-400"
           >
             <Briefcase className="h-2.5 w-2.5" />
             {task.matter_reference_no ?? 'View matter'}
@@ -316,17 +316,17 @@ function TaskCard({
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Badge className={cn('border text-[10px] px-1.5 py-0', PRIORITY_STYLE[task.priority])}>
+        <Badge className={cn('border text-xs px-1.5 py-0', PRIORITY_STYLE[task.priority])}>
           {task.priority}
         </Badge>
         {task.assigned_to && (
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+          <span className="inline-flex items-center gap-1 text-xs text-slate-400">
             <User className="h-2.5 w-2.5" />
             {memberNameById.get(task.assigned_to) ?? 'Assigned'}
           </span>
         )}
         {task.due_date && (
-          <span className={cn('inline-flex items-center gap-1 text-[11px]', overdue ? 'text-red-500' : 'text-slate-400')}>
+          <span className={cn('inline-flex items-center gap-1 text-xs', overdue ? 'text-red-500' : 'text-slate-400')}>
             <Calendar className="h-2.5 w-2.5" />
             {fmtDate(task.due_date)}
             {overdue && <AlertTriangle className="h-2.5 w-2.5" />}
@@ -691,7 +691,7 @@ function TaskDetailSheet({
               </SelectContent>
             </Select>
 
-            <Badge className={cn('border text-[11px]', PRIORITY_STYLE[task.priority])}>
+            <Badge className={cn('border text-xs', PRIORITY_STYLE[task.priority])}>
               {task.priority}
             </Badge>
 
@@ -788,14 +788,14 @@ function TaskDetailSheet({
                   comments.map((c) => (
                     <div key={c.id} className="flex gap-3 group">
                       <Avatar className="h-7 w-7 shrink-0 mt-0.5">
-                        <AvatarFallback className="text-[10px] bg-emerald-100 text-emerald-700">
+                        <AvatarFallback className="text-xs bg-emerald-100 text-emerald-700">
                           {initials(c.author_name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
                           <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">{c.author_name}</span>
-                          <span className="text-[10px] text-slate-400">{fmtRelative(c.created_at)}</span>
+                          <span className="text-xs text-slate-400">{fmtRelative(c.created_at)}</span>
                           {c.author_id === user?.id && (
                             <button
                               className="ml-auto opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-opacity"
@@ -859,7 +859,7 @@ function TaskDetailSheet({
                             Add to note
                           </Button>
                           {matterNotes.length === 0 && !loadingNotes && (
-                            <span className="text-[10px] text-slate-400">No notes yet. Create one in Notes.</span>
+                            <span className="text-xs text-slate-400">No notes yet. Create one in Notes.</span>
                           )}
                         </div>
                         )}
@@ -886,7 +886,7 @@ function TaskDetailSheet({
                   }}
                 />
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-slate-400">Ctrl+Enter to submit</span>
+                  <span className="text-xs text-slate-400">Ctrl+Enter to submit</span>
                   <Button
                     size="sm"
                     className="h-7 bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
@@ -910,7 +910,7 @@ function TaskDetailSheet({
                 <>
                   {/* Notes section */}
                   <div className="space-y-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
                       <FileText className="h-3.5 w-3.5" /> Linked Notes
                     </p>
                     {attachedNotes.length === 0 ? (
@@ -923,7 +923,7 @@ function TaskDetailSheet({
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">{note.title}</p>
                               {note.body && (
-                                <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5">{note.body}</p>
+                                <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{note.body}</p>
                               )}
                             </div>
                             <button
@@ -971,7 +971,7 @@ function TaskDetailSheet({
 
                   {/* Documents section */}
                   <div className="space-y-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
                       <Paperclip className="h-3.5 w-3.5" /> Linked Documents
                     </p>
                     {linkedDocs.length === 0 ? (
@@ -983,7 +983,7 @@ function TaskDetailSheet({
                             <Paperclip className="h-3.5 w-3.5 mt-0.5 text-slate-400 shrink-0" />
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">{doc.name}</p>
-                              <p className="text-[11px] text-slate-400 capitalize">{doc.doc_type.replace('_', ' ')} · {doc.status.replace('_', ' ')}</p>
+                              <p className="text-xs text-slate-400 capitalize">{doc.doc_type.replace('_', ' ')} · {doc.status.replace('_', ' ')}</p>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {doc.drive_url && (
@@ -1056,14 +1056,14 @@ function TaskDetailSheet({
                   {watchers.map((w) => (
                     <div key={w.user_id} className="flex items-center gap-3 rounded-lg border border-slate-100 dark:border-slate-800 p-2.5">
                       <Avatar className="h-7 w-7 shrink-0">
-                        <AvatarFallback className="text-[10px] bg-emerald-100 text-emerald-700">{initials(w.full_name)}</AvatarFallback>
+                        <AvatarFallback className="text-xs bg-emerald-100 text-emerald-700">{initials(w.full_name)}</AvatarFallback>
                       </Avatar>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{w.full_name}</p>
                         <p className="text-xs text-slate-400 truncate">{w.email}</p>
                       </div>
                       {w.user_id === user?.id && (
-                        <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700">You</Badge>
+                        <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700">You</Badge>
                       )}
                     </div>
                   ))}
@@ -1087,7 +1087,7 @@ function TaskDetailSheet({
                 </Select>
               </div>
 
-              <p className="text-[11px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 Watchers are notified when someone comments or changes the task status.
               </p>
             </TabsContent>
@@ -1502,7 +1502,7 @@ export function KanbanPage() {
           </SelectContent>
         </Select>
         <Select value={kanban.assigneeFilter} onValueChange={(v) => setKanbanFilters({ assigneeFilter: v, myTasksOnly: false })}>
-          <SelectTrigger className="h-8 text-xs w-36">
+          <SelectTrigger className="h-8 text-xs w-44">
             <User className="h-3.5 w-3.5 mr-2 text-slate-400 shrink-0" />
             <SelectValue placeholder="All Assignees" />
           </SelectTrigger>
@@ -1547,7 +1547,7 @@ export function KanbanPage() {
             <div className="rounded-lg border border-slate-200 bg-white dark:bg-slate-900 shadow-xl p-3 w-[min(260px,90vw)] opacity-90 rotate-1 scale-105">
               <p className="text-sm font-medium">{activeTask.title}</p>
               {activeTask.client_name && <p className="text-xs text-slate-400 mt-0.5">{activeTask.client_name}</p>}
-              <Badge className={cn('mt-2 border text-[10px]', PRIORITY_STYLE[activeTask.priority])}>{activeTask.priority}</Badge>
+              <Badge className={cn('mt-2 border text-xs', PRIORITY_STYLE[activeTask.priority])}>{activeTask.priority}</Badge>
             </div>
           ) : null}
         </DragOverlay>

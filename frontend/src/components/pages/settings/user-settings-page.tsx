@@ -222,7 +222,7 @@ export function UserSettingsPage() {
           <div className="space-y-2">
             <Label htmlFor="email">Email Address</Label>
             <Input id="email" value={user.email} disabled className="bg-slate-50 dark:bg-slate-900 max-w-sm" />
-            <p className="text-[11px] text-slate-400">Contact your administrator to change your email address.</p>
+            <p className="text-xs text-slate-400">Contact your administrator to change your email address.</p>
           </div>
 
           <div className="flex justify-end">

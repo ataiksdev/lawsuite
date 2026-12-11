@@ -171,7 +171,7 @@ function StatCard({
         <div>
           <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-slate-50">{value}</p>
           <p className="text-xs text-slate-500">{label}</p>
-          {sub && <p className="text-[11px] text-slate-400 mt-0.5">{sub}</p>}
+          {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
         </div>
       </CardContent>
     </Card>
@@ -457,10 +457,10 @@ function OrgDetailSheet({
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="break-all font-mono text-xs text-slate-600 dark:text-slate-400">{key}</span>
                           {!isSet && (
-                            <Badge className="border-slate-200 bg-slate-50 text-slate-400 text-[10px]">plan default</Badge>
+                            <Badge className="border-slate-200 bg-slate-50 text-slate-400 text-xs">plan default</Badge>
                           )}
                           {isSet && (
-                            <Badge className={cn('text-[10px]', val ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-600')}>
+                            <Badge className={cn('text-xs', val ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-600')}>
                               forced {val ? 'ON' : 'OFF'}
                             </Badge>
                           )}
@@ -507,7 +507,7 @@ function OrgDetailSheet({
                   {detail.members.map((m) => (
                     <div key={m.id} className="flex items-center gap-3 rounded-lg border border-slate-100 dark:border-slate-800 px-3 py-2">
                       <Avatar className="h-7 w-7 shrink-0">
-                        <AvatarFallback className="text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                        <AvatarFallback className="text-xs font-bold bg-emerald-100 text-emerald-700">
                           {m.full_name.slice(0, 2).toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
@@ -516,7 +516,7 @@ function OrgDetailSheet({
                         <p className="text-xs text-slate-400 truncate">{m.email}</p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <Badge variant="outline" className="text-[10px]">{m.role}</Badge>
+                        <Badge variant="outline" className="text-xs">{m.role}</Badge>
                         {m.mfa_enabled && (
                           <span title="MFA enabled">
                             <Shield className="h-3 w-3 text-emerald-600" />

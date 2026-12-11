@@ -142,12 +142,12 @@ function NoteCard({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <Badge className={cn('text-[10px] flex items-center gap-1 border', typeBadgeClass(note.note_type))}>
+        <Badge className={cn('text-xs flex items-center gap-1 border', typeBadgeClass(note.note_type))}>
           {typeIcon(note.note_type)}
           {note.note_type}
         </Badge>
         {matterTitle && (
-          <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
+          <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
             {matterTitle}
           </Badge>
         )}
@@ -168,7 +168,7 @@ function NoteCard({
         </div>
       )}
 
-      <p className="mt-2 text-[10px] text-slate-400">
+      <p className="mt-2 text-xs text-slate-400">
         {note.author_name} · {formatRelative(note.updated_at)}
       </p>
     </div>

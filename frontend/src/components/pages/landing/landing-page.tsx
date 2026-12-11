@@ -175,7 +175,7 @@ export function LandingPage() {
             <Card className="shadow-[0_3px_10px_rgba(0,0,0,0.08)]">
               <CardContent className="p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">Active Matter</span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-primary">Active Matter</span>
                   <Badge>In Progress</Badge>
                 </div>
                 <div>
@@ -210,7 +210,7 @@ export function LandingPage() {
         {/* ── Features ── */}
         <section id="features" className="py-16 sm:py-20 border-t border-border">
           <div className="max-w-xl mb-10">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">What you can do</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-primary">What you can do</span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">Everything you already do, just faster</h2>
             <p className="text-muted-foreground mt-2">No new way of working to learn — Lawmate just takes the busywork out of running a practice.</p>
           </div>
@@ -218,7 +218,7 @@ export function LandingPage() {
             {FEATURES.map((f) => (
               <Card key={f.title}>
                 <CardContent className="p-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">{f.kicker}</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">{f.kicker}</p>
                   <h3 className="text-lg font-semibold text-foreground mt-1">{f.title}</h3>
                   <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{f.body}</p>
                   <p className="text-xs text-muted-foreground/80 mt-3">{f.meta}</p>
@@ -231,7 +231,7 @@ export function LandingPage() {
         {/* ── Security ── */}
         <section id="security" className="py-16 sm:py-20 border-t border-border grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-start">
           <div>
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">Built to be trusted with client work</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-primary">Built to be trusted with client work</span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">Control who sees what, and know who did what</h2>
             <p className="text-muted-foreground mt-2 leading-relaxed">Lawmate gives every firm real access control and a full record of who did what — not just a login screen.</p>
             <ul className="flex flex-col gap-2 mt-4 text-sm">
@@ -251,7 +251,7 @@ export function LandingPage() {
           </div>
           <Card>
             <CardContent className="p-6 sm:p-8">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Your data</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">Your data</p>
               <ul className="flex flex-col gap-2 mt-3 text-sm text-muted-foreground">
                 <CheckItem>Stored with Supabase in the European Union (Ireland), and transferred out of Nigeria only as the NDPA permits.</CheckItem>
                 <CheckItem>Encrypted in transit and at rest. Each firm&rsquo;s records are kept apart from every other firm&rsquo;s.</CheckItem>
@@ -267,7 +267,7 @@ export function LandingPage() {
         {/* ── Pricing ── */}
         <section id="pricing" className="py-16 sm:py-20 border-t border-border">
           <div className="max-w-xl mb-4">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">Transparent pricing</span>
+            <span className="text-xs font-semibold uppercase tracking-widest text-primary">Transparent pricing</span>
             <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1">Plans tailored for every practice size</h2>
             <p className="text-muted-foreground mt-2">Every new firm gets 30 days of every feature, with no card needed. After that, stay on Free or pick the plan that fits.</p>
           </div>
@@ -285,7 +285,7 @@ export function LandingPage() {
               aria-pressed={annualBilling}
               onClick={() => setAnnualBilling(true)}
             >
-              Annual <span className="text-[10px] opacity-80">2 months free</span>
+              Annual <span className="text-xs opacity-80">2 months free</span>
             </button>
           </div>
 
@@ -300,7 +300,7 @@ export function LandingPage() {
                 >
                   <CardContent className="p-5 flex flex-col gap-4 flex-1">
                     <div className="flex items-center justify-between">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">{plan.name}</p>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary">{plan.name}</p>
                       {plan.popular && <Badge>Best for teams</Badge>}
                     </div>
                     <div>
@@ -339,7 +339,7 @@ export function LandingPage() {
 
         {/* ── CTA band ── */}
         <section className="py-16 sm:py-20 border-t border-border text-center">
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary">Get started in minutes</span>
+          <span className="text-xs font-semibold uppercase tracking-widest text-primary">Get started in minutes</span>
           <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground mt-1 max-w-xl mx-auto">Ready to run your practice without the chaos?</h2>
           <p className="text-muted-foreground mt-2 max-w-xl mx-auto">Start your 30-day free trial — no setup fees, cancel anytime.</p>
           <div className="flex flex-col sm:flex-row justify-center gap-3 mt-6">

@@ -224,9 +224,9 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Tasks</h3>
             {!isLoading && (
               <div className="flex items-center gap-1 ml-1">
-                <Badge className="text-[10px] border border-slate-200 bg-slate-100 text-slate-600">{todo} todo</Badge>
-                <Badge className="text-[10px] border border-blue-200 bg-blue-50 text-blue-700">{inProg} in progress</Badge>
-                <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700">{done} done</Badge>
+                <Badge className="text-xs border border-slate-200 bg-slate-100 text-slate-600">{todo} todo</Badge>
+                <Badge className="text-xs border border-blue-200 bg-blue-50 text-blue-700">{inProg} in progress</Badge>
+                <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700">{done} done</Badge>
               </div>
             )}
           </div>
@@ -282,12 +282,12 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
                 <div className="min-w-0 flex-1">
                   <p className={cn('text-sm font-medium text-slate-800 dark:text-slate-200', (task.status === 'cancelled' || task.status === 'archived') && 'line-through text-slate-400')}>{task.title}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <Badge className={cn('text-[10px] border', TASK_PRIORITY_STYLE[task.priority])}>{task.priority}</Badge>
+                    <Badge className={cn('text-xs border', TASK_PRIORITY_STYLE[task.priority])}>{task.priority}</Badge>
                     {task.assigned_to && (
-                      <span className="text-[11px] text-slate-400">{memberNameById.get(task.assigned_to) ?? 'Assigned'}</span>
+                      <span className="text-xs text-slate-400">{memberNameById.get(task.assigned_to) ?? 'Assigned'}</span>
                     )}
                     {task.due_date && (
-                      <span className={cn('text-[11px]', new Date(task.due_date) < new Date() && task.status !== 'done' && task.status !== 'cancelled' && task.status !== 'archived' ? 'text-red-500' : 'text-slate-400')}>
+                      <span className={cn('text-xs', new Date(task.due_date) < new Date() && task.status !== 'done' && task.status !== 'cancelled' && task.status !== 'archived' ? 'text-red-500' : 'text-slate-400')}>
                         Due {formatDate(task.due_date)}
                       </span>
                     )}
@@ -1346,7 +1346,7 @@ export function MatterDetailPage() {
                   </div>
                   {matter.drive_folder_id ? (
                     <div className="flex items-center gap-1.5">
-                      <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
+                      <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
                         Drive folder linked
                       </Badge>
                       {matter.drive_folder_url && (
@@ -1519,13 +1519,13 @@ export function MatterDetailPage() {
                                   {document.name}
                                 </p>
                                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                  <Badge variant="outline" className="border text-[10px]">
+                                  <Badge variant="outline" className="border text-xs">
                                     {documentTypeLabel(document.doc_type)}
                                   </Badge>
                                   <Badge
                                     variant="outline"
                                     className={cn(
-                                      'border text-[10px]',
+                                      'border text-xs',
                                       documentStatusBadgeClass(document.status)
                                     )}
                                   >
@@ -1631,7 +1631,7 @@ export function MatterDetailPage() {
                                         </div>
                                         <div className="flex flex-wrap gap-2">
                                           {version.label && (
-                                            <Badge variant="outline" className="text-[10px]">
+                                            <Badge variant="outline" className="text-xs">
                                               {version.label}
                                             </Badge>
                                           )}

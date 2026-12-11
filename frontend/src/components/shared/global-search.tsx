@@ -131,7 +131,7 @@ export function GlobalSearch() {
       >
         <Search className="h-3.5 w-3.5 shrink-0" />
         <span className="text-xs">Search…</span>
-        <kbd className="ml-1 hidden md:inline-flex h-5 select-none items-center gap-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 text-[10px] text-slate-500">
+        <kbd className="ml-1 hidden md:inline-flex h-5 select-none items-center gap-0.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 text-xs text-slate-500">
           ⌘K
         </kbd>
       </button>
@@ -168,7 +168,7 @@ export function GlobalSearch() {
                 <X className="h-4 w-4" />
               </button>
             )}
-            <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 text-[10px] text-slate-500 select-none">
+            <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-1.5 text-xs text-slate-500 select-none">
               ESC
             </kbd>
           </div>
@@ -188,7 +188,7 @@ export function GlobalSearch() {
                   return (
                     <div key={kind}>
                       <div className="px-4 pt-3 pb-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                           {label}s
                         </span>
                       </div>
@@ -217,7 +217,7 @@ export function GlobalSearch() {
                               )}
                             </div>
                             <span className={cn(
-                              'shrink-0 text-[10px] px-1.5 py-0.5 rounded-full border',
+                              'shrink-0 text-xs px-1.5 py-0.5 rounded-full border',
                               result.status === 'open' || result.status === 'active'
                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
                                 : result.status === 'archived'
@@ -243,7 +243,7 @@ export function GlobalSearch() {
           )}
 
           {/* Footer hint */}
-          <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-4 text-[10px] text-slate-400">
+          <div className="border-t border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center gap-4 text-xs text-slate-400">
             <span><kbd className="font-mono">↑↓</kbd> navigate</span>
             <span><kbd className="font-mono">↵</kbd> open</span>
             <span><kbd className="font-mono">esc</kbd> close</span>

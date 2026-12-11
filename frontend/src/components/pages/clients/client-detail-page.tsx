@@ -110,7 +110,7 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
               Linked Work
             </h3>
             {!isLoading && !error && (
-              <Badge className="text-[10px] border border-slate-200 bg-slate-100 text-slate-600">
+              <Badge className="text-xs border border-slate-200 bg-slate-100 text-slate-600">
                 {matters.filter((m) => m.status !== 'archived').length} active
               </Badge>
             )}
@@ -158,7 +158,7 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs text-slate-400">{m.reference_no}</span>
-                      <Badge className={cn('text-[10px] border', statusBadgeCls(m.status))}>
+                      <Badge className={cn('text-xs border', statusBadgeCls(m.status))}>
                         {m.status.replace(/_/g, ' ')}
                       </Badge>
                     </div>

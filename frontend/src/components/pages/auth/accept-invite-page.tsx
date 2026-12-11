@@ -218,7 +218,7 @@ export function AcceptInvitePage() {
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] uppercase tracking-wide text-slate-400">You&apos;re joining</p>
+                <p className="text-xs uppercase tracking-wide text-slate-400">You&apos;re joining</p>
                 <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {inviteInfo.org_name}
                 </p>

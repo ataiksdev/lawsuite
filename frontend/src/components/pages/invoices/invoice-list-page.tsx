@@ -255,7 +255,7 @@ export function InvoiceListPage() {
                             <span className="text-xs text-slate-400">—</span>
                           ) : (
                             invoice.matter_ids.map((id) => (
-                              <Badge key={id} variant="outline" className="text-[10px]">
+                              <Badge key={id} variant="outline" className="text-xs">
                                 {matterTitleById.get(id) || id.slice(0, 8)}
                               </Badge>
                             ))

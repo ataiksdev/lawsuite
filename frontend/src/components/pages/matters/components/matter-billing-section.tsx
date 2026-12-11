@@ -265,7 +265,7 @@ function DisbursementsCard({ matterId }: { matterId: string }) {
                   <p className="text-xs text-slate-400">{formatNaira(d.amount_kobo)} · {d.incurred_at}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className={cn('text-[10px]', d.invoiced && 'border-emerald-200 text-emerald-700')}>
+                  <Badge variant="outline" className={cn('text-xs', d.invoiced && 'border-emerald-200 text-emerald-700')}>
                     {d.invoiced ? 'Invoiced' : 'Unbilled'}
                   </Badge>
                   <Button

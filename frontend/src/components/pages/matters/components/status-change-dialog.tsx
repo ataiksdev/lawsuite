@@ -148,7 +148,7 @@ export function StatusChangeDialog({
                       <Badge
                         variant="outline"
                         className={cn(
-                          'border text-[10px] px-1.5 py-0',
+                          'border text-xs px-1.5 py-0',
                           getStatusBadgeClass(status)
                         )}
                       >

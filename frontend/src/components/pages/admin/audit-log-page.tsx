@@ -137,7 +137,7 @@ export function AuditLogPage() {
                       <TableCell className="text-slate-500 whitespace-nowrap">{formatDateTime(entry.created_at)}</TableCell>
                       <TableCell>{entry.actor_id ? (actorNameById.get(entry.actor_id) || 'Unknown user') : 'System'}</TableCell>
                       <TableCell>
-                        <Badge variant="outline" className="text-[11px]">{actionLabel(entry.action)}</Badge>
+                        <Badge variant="outline" className="text-xs">{actionLabel(entry.action)}</Badge>
                       </TableCell>
                       <TableCell className="text-slate-500">{entry.entity_type}</TableCell>
                       <TableCell className="text-sm text-slate-700 dark:text-slate-300">{entry.summary}</TableCell>

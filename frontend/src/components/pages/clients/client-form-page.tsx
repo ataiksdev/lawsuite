@@ -378,7 +378,7 @@ export function ClientFormPage() {
                       <SelectItem value="corporate">Corporate</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-[11px] text-slate-400">Corporate clients always have WHT withheld; individuals only above the monthly safe-harbour threshold.</p>
+                  <p className="text-xs text-slate-400">Corporate clients always have WHT withheld; individuals only above the monthly safe-harbour threshold.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="tin">Tax Identification Number (TIN)</Label>

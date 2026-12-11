@@ -153,7 +153,7 @@ export function GuidedTour() {
         style={cardStyle}
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-emerald-600 dark:text-emerald-400">
             Step {stepIndex + 1} of {TOUR_STEPS.length}
           </p>
           <button

@@ -12,6 +12,8 @@ export interface KanbanFilters {
   matterFilter: string;
   assigneeFilter: string;
   myTasksOnly: boolean;
+  /** Hide the Archived column (a view preference, not a filter). */
+  hideArchived?: boolean;
 }
 
 interface FilterStore {
@@ -45,7 +47,9 @@ export const useFilterStore = create<FilterStore>()(
       kanban: { ...DEFAULT_KANBAN },
       setKanbanFilters: (filters) =>
         set((s) => ({ kanban: { ...s.kanban, ...filters } })),
-      clearKanbanFilters: () => set({ kanban: { ...DEFAULT_KANBAN } }),
+      // Clearing filters keeps the Archived-column view preference.
+      clearKanbanFilters: () =>
+        set((s) => ({ kanban: { ...DEFAULT_KANBAN, hideArchived: s.kanban.hideArchived } })),
 
       matterListSearch: '',
       matterListStatus: 'all',

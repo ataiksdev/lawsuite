@@ -69,6 +69,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -223,9 +224,9 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Tasks</h3>
             {!isLoading && (
               <div className="flex items-center gap-1 ml-1">
-                <Badge className="text-[10px] border border-slate-200 bg-slate-100 text-slate-600">{todo} todo</Badge>
-                <Badge className="text-[10px] border border-blue-200 bg-blue-50 text-blue-700">{inProg} in progress</Badge>
-                <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700">{done} done</Badge>
+                <Badge className="text-xs border border-slate-200 bg-slate-100 text-slate-600">{todo} todo</Badge>
+                <Badge className="text-xs border border-blue-200 bg-blue-50 text-blue-700">{inProg} in progress</Badge>
+                <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700">{done} done</Badge>
               </div>
             )}
           </div>
@@ -281,12 +282,12 @@ function MatterTasksSection({ matterId, members }: { matterId: string; members: 
                 <div className="min-w-0 flex-1">
                   <p className={cn('text-sm font-medium text-slate-800 dark:text-slate-200', (task.status === 'cancelled' || task.status === 'archived') && 'line-through text-slate-400')}>{task.title}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <Badge className={cn('text-[10px] border', TASK_PRIORITY_STYLE[task.priority])}>{task.priority}</Badge>
+                    <Badge className={cn('text-xs border', TASK_PRIORITY_STYLE[task.priority])}>{task.priority}</Badge>
                     {task.assigned_to && (
-                      <span className="text-[11px] text-slate-400">{memberNameById.get(task.assigned_to) ?? 'Assigned'}</span>
+                      <span className="text-xs text-slate-400">{memberNameById.get(task.assigned_to) ?? 'Assigned'}</span>
                     )}
                     {task.due_date && (
-                      <span className={cn('text-[11px]', new Date(task.due_date) < new Date() && task.status !== 'done' && task.status !== 'cancelled' && task.status !== 'archived' ? 'text-red-500' : 'text-slate-400')}>
+                      <span className={cn('text-xs', new Date(task.due_date) < new Date() && task.status !== 'done' && task.status !== 'cancelled' && task.status !== 'archived' ? 'text-red-500' : 'text-slate-400')}>
                         Due {formatDate(task.due_date)}
                       </span>
                     )}
@@ -1249,6 +1250,14 @@ export function MatterDetailPage() {
               </Badge>
             </div>
             <h1 className="page-title mt-1">{matter.title}</h1>
+            {matter.description && (
+              <p
+                className="mt-1 line-clamp-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-400"
+                title={matter.description}
+              >
+                {matter.description}
+              </p>
+            )}
             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
               {matter.client && (
                 <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
@@ -1263,6 +1272,19 @@ export function MatterDetailPage() {
               <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
                 <Calendar className="h-3.5 w-3.5" />
                 <span>Opened {formatDate(matter.opened_at)}</span>
+              </span>
+              {matter.target_close_at && !matter.closed_at && (
+                <span className="text-sm text-slate-500 dark:text-slate-400">
+                  Target close {formatDate(matter.target_close_at)}
+                </span>
+              )}
+              {matter.closed_at && (
+                <span className="text-sm text-slate-500 dark:text-slate-400">
+                  Closed {formatDate(matter.closed_at)}
+                </span>
+              )}
+              <span className="text-sm text-slate-400 dark:text-slate-500">
+                Updated {formatDate(matter.updated_at)}
               </span>
             </div>
           </div>
@@ -1297,408 +1319,366 @@ export function MatterDetailPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Card className="card-legal">
-          <CardContent className="p-4">
-            <p className="stat-label">Opened</p>
-            <p className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-              {formatDate(matter.opened_at)}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="card-legal">
-          <CardContent className="p-4">
-            <p className="stat-label">Target Close</p>
-            <p className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-              {matter.target_close_at ? formatDate(matter.target_close_at) : 'Not set'}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="card-legal">
-          <CardContent className="p-4">
-            <p className="stat-label">Last Updated</p>
-            <p className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
-              {formatDate(matter.updated_at)}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs defaultValue="tasks" className="space-y-4">
+        <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto sm:w-auto">
+          <TabsTrigger value="tasks">Tasks</TabsTrigger>
+          <TabsTrigger value="documents">Documents</TabsTrigger>
+          <TabsTrigger value="notes">Notes</TabsTrigger>
+          <TabsTrigger value="events">Events</TabsTrigger>
+          <TabsTrigger value="billing">Billing</TabsTrigger>
+        </TabsList>
 
-      {matter.description && (
-        <Card className="shadow-sm">
-          <CardContent className="space-y-4 p-6">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">
-              Description
-            </h3>
-            <p className="text-sm leading-6 text-slate-700 dark:text-slate-300">
-              {matter.description}
-            </p>
-          </CardContent>
-        </Card>
-      )}
+        <TabsContent value="tasks">
+          <MatterTasksSection matterId={matter.id} members={members} />
+        </TabsContent>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="shadow-sm lg:col-span-2">
-          <CardContent className="p-4">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4 sm:gap-x-8">
-              <div className="space-y-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Matter Details</p>
-                <DetailRow label="Reference" value={matter.reference_no} />
-                <DetailRow label="Type" value={matterTypeLabel(matter.matter_type)} />
-                <DetailRow label="Status" value={statusLabel(matter.status)} />
-                <DetailRow label="Assigned To" value={assigneeName} />
-              </div>
-              <div className="space-y-2">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Record Info</p>
-                <DetailRow label="Created" value={formatDateTime(matter.created_at)} />
-                <DetailRow label="Opened" value={formatDateTime(matter.opened_at)} />
-                <DetailRow label="Closed" value={matter.closed_at ? formatDateTime(matter.closed_at) : 'Not closed'} />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <MatterTasksSection matterId={matter.id} members={members} />
-
-        <MatterEventsSection matterId={matter.id} />
-
-        <MatterNotesSection matterId={matter.id} />
-
-        <MatterBillingSection matterId={matter.id} />
-
-        <Card className="shadow-sm lg:col-span-2">
-          <CardContent className="space-y-4 p-6">
-            <div className="flex flex-col gap-3">
-              {/* ── Folder status + title row ── */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-slate-500" />
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">
-                    Documents
-                  </h3>
-                </div>
-                {matter.drive_folder_id ? (
-                  <div className="flex items-center gap-1.5">
-                    <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
-                      Drive folder linked
-                    </Badge>
-                    {matter.drive_folder_url && (
-                      <a
-                        href={matter.drive_folder_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-slate-400 hover:text-emerald-600"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </a>
-                    )}
+        <TabsContent value="documents">
+          <Card className="shadow-sm">
+            <CardContent className="space-y-4 p-6">
+              <div className="flex flex-col gap-3">
+                {/* ── Folder status + title row ── */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-slate-500" />
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">
+                      Documents
+                    </h3>
                   </div>
-                ) : null}
-              </div>
+                  {matter.drive_folder_id ? (
+                    <div className="flex items-center gap-1.5">
+                      <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
+                        Drive folder linked
+                      </Badge>
+                      {matter.drive_folder_url && (
+                        <a
+                          href={matter.drive_folder_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-slate-400 hover:text-emerald-600"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
 
-              {/* ── Toolbar ── */}
-              <div className="flex flex-wrap gap-2">
-                {/* On mobile: collapse secondary actions into a dropdown */}
-                {/* Linking an existing Drive folder needs full Drive access, which
-                    Lawmate no longer asks for (drive.file only): new matters get a
-                    folder Lawmate creates. Already-linked matters keep Manage Folder. */}
-                {matter.drive_folder_id && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsLinkFolderDialogOpen(true)}
-                  className={cn(
-                    'h-8 text-xs',
-                    matter.drive_folder_id
-                      ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/20'
-                      : ''
+                {/* ── Toolbar ── */}
+                <div className="flex flex-wrap gap-2">
+                  {/* On mobile: collapse secondary actions into a dropdown */}
+                  {/* Linking an existing Drive folder needs full Drive access, which
+                      Lawmate no longer asks for (drive.file only): new matters get a
+                      folder Lawmate creates. Already-linked matters keep Manage Folder. */}
+                  {matter.drive_folder_id && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsLinkFolderDialogOpen(true)}
+                    className={cn(
+                      'h-8 text-xs',
+                      matter.drive_folder_id
+                        ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/20'
+                        : ''
+                    )}
+                  >
+                    <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
+                    {matter.drive_folder_id ? 'Manage Folder' : 'Link Drive Folder'}
+                  </Button>
                   )}
-                >
-                  <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
-                  {matter.drive_folder_id ? 'Manage Folder' : 'Link Drive Folder'}
-                </Button>
-                )}
-                {!matter.drive_folder_id && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/20"
-                    disabled={isCreatingFolder}
-                    onClick={() => void handleCreateFolder()}
-                  >
-                    {isCreatingFolder ? (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="mr-1.5 h-3.5 w-3.5" />
-                    )}
-                    Create Drive Folder
-                  </Button>
-                )}
-                {matter.drive_folder_id && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 text-xs"
-                    disabled={isSyncingFolder}
-                    onClick={() => void handleSyncFolder()}
-                  >
-                    <RefreshCw className={cn('mr-1.5 h-3.5 w-3.5', isSyncingFolder && 'animate-spin')} />
-                    Sync Files
-                  </Button>
-                )}
-                {/* Secondary actions: hidden on mobile, visible sm+ */}
-                <TooltipProvider delayDuration={200}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="hidden sm:inline-flex">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs"
-                          disabled={googleConnected === false}
-                          onClick={() => setIsDriveFilesDialogOpen(true)}
-                        >
-                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                          Browse Drive
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    {googleConnected === false && (
-                      <TooltipContent className="text-xs">
-                        Connect Google Workspace in Admin → Integrations to use this
-                      </TooltipContent>
-                    )}
-                  </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="hidden sm:inline-flex">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs"
-                          disabled={googleConnected === false}
-                          onClick={() => setIsGenerateDialogOpen(true)}
-                        >
-                          <Wand2 className="mr-1.5 h-3.5 w-3.5" />
-                          From Template
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    {googleConnected === false && (
-                      <TooltipContent className="text-xs">
-                        Connect Google Workspace in Admin → Integrations to use this
-                      </TooltipContent>
-                    )}
-                  </Tooltip>
-                </TooltipProvider>
-                <Button variant="outline" size="sm" className="hidden sm:flex h-8 text-xs" onClick={() => setIsLinkDialogOpen(true)}>
-                  <Plus className="mr-1.5 h-3.5 w-3.5" />
-                  Link by ID
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => setIsUploadDialogOpen(true)}
-                  className="bg-emerald-600 text-white hover:bg-emerald-700 h-8 text-xs"
-                >
-                  <Upload className="mr-1.5 h-3.5 w-3.5" />
-                  Upload
-                </Button>
-                {/* Mobile overflow menu for secondary actions */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="sm:hidden h-8 text-xs">
-                      <MoreHorizontal className="h-3.5 w-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-44">
-                    <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsDriveFilesDialogOpen(true)}>
-                      <ExternalLink className="mr-2 h-4 w-4" /> Browse Drive
-                    </DropdownMenuItem>
-                    <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsGenerateDialogOpen(true)}>
-                      <Wand2 className="mr-2 h-4 w-4" /> From Template
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setIsLinkDialogOpen(true)}>
-                      <Plus className="mr-2 h-4 w-4" /> Link by ID
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-
-            {documentsError ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">{documentsError}</p>
-            ) : documents.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                No documents are linked to this matter yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {documents.map((document) => {
-                  const isExpanded = expandedDocumentId === document.id;
-                  const latestVersion =
-                    [...document.versions].sort((a, b) => b.version_number - a.version_number)[0];
-
-                  return (
-                    <Collapsible
-                      key={document.id}
-                      open={isExpanded}
-                      onOpenChange={() => void handleExpandDocument(document.id)}
+                  {!matter.drive_folder_id && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/20"
+                      disabled={isCreatingFolder}
+                      onClick={() => void handleCreateFolder()}
                     >
-                      <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-800">
-                        <div className="flex flex-col gap-3">
-                          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-                                {document.name}
-                              </p>
-                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                <Badge variant="outline" className="border text-[10px]">
-                                  {documentTypeLabel(document.doc_type)}
-                                </Badge>
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    'border text-[10px]',
-                                    documentStatusBadgeClass(document.status)
-                                  )}
-                                >
-                                  {documentStatusLabel(document.status)}
-                                </Badge>
-                                <span className="text-xs text-slate-400">v{document.current_version}</span>
-                                <span className="text-xs text-slate-400">
-                                  {document.versions.length} version{document.versions.length === 1 ? '' : 's'}
-                                </span>
+                      {isCreatingFolder ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      Create Drive Folder
+                    </Button>
+                  )}
+                  {matter.drive_folder_id && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs"
+                      disabled={isSyncingFolder}
+                      onClick={() => void handleSyncFolder()}
+                    >
+                      <RefreshCw className={cn('mr-1.5 h-3.5 w-3.5', isSyncingFolder && 'animate-spin')} />
+                      Sync Files
+                    </Button>
+                  )}
+                  {/* Secondary actions: hidden on mobile, visible sm+ */}
+                  <TooltipProvider delayDuration={200}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="hidden sm:inline-flex">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs"
+                            disabled={googleConnected === false}
+                            onClick={() => setIsDriveFilesDialogOpen(true)}
+                          >
+                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                            Browse Drive
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      {googleConnected === false && (
+                        <TooltipContent className="text-xs">
+                          Connect Google Workspace in Admin → Integrations to use this
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="hidden sm:inline-flex">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 text-xs"
+                            disabled={googleConnected === false}
+                            onClick={() => setIsGenerateDialogOpen(true)}
+                          >
+                            <Wand2 className="mr-1.5 h-3.5 w-3.5" />
+                            From Template
+                          </Button>
+                        </span>
+                      </TooltipTrigger>
+                      {googleConnected === false && (
+                        <TooltipContent className="text-xs">
+                          Connect Google Workspace in Admin → Integrations to use this
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  </TooltipProvider>
+                  <Button variant="outline" size="sm" className="hidden sm:flex h-8 text-xs" onClick={() => setIsLinkDialogOpen(true)}>
+                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                    Link by ID
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setIsUploadDialogOpen(true)}
+                    className="bg-emerald-600 text-white hover:bg-emerald-700 h-8 text-xs"
+                  >
+                    <Upload className="mr-1.5 h-3.5 w-3.5" />
+                    Upload
+                  </Button>
+                  {/* Mobile overflow menu for secondary actions */}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" className="sm:hidden h-8 text-xs">
+                        <MoreHorizontal className="h-3.5 w-3.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-44">
+                      <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsDriveFilesDialogOpen(true)}>
+                        <ExternalLink className="mr-2 h-4 w-4" /> Browse Drive
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={googleConnected === false} onClick={() => setIsGenerateDialogOpen(true)}>
+                        <Wand2 className="mr-2 h-4 w-4" /> From Template
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setIsLinkDialogOpen(true)}>
+                        <Plus className="mr-2 h-4 w-4" /> Link by ID
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+
+              {documentsError ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">{documentsError}</p>
+              ) : documents.length === 0 ? (
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  No documents are linked to this matter yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {documents.map((document) => {
+                    const isExpanded = expandedDocumentId === document.id;
+                    const latestVersion =
+                      [...document.versions].sort((a, b) => b.version_number - a.version_number)[0];
+
+                    return (
+                      <Collapsible
+                        key={document.id}
+                        open={isExpanded}
+                        onOpenChange={() => void handleExpandDocument(document.id)}
+                      >
+                        <div className="rounded-lg border border-slate-100 p-4 dark:border-slate-800">
+                          <div className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                                  {document.name}
+                                </p>
+                                <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                  <Badge variant="outline" className="border text-xs">
+                                    {documentTypeLabel(document.doc_type)}
+                                  </Badge>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      'border text-xs',
+                                      documentStatusBadgeClass(document.status)
+                                    )}
+                                  >
+                                    {documentStatusLabel(document.status)}
+                                  </Badge>
+                                  <span className="text-xs text-slate-400">v{document.current_version}</span>
+                                  <span className="text-xs text-slate-400">
+                                    {document.versions.length} version{document.versions.length === 1 ? '' : 's'}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Select
-                                value={document.status}
-                                onValueChange={(value) =>
-                                  void handleDocumentStatusChange(
-                                    document,
-                                    value as BackendDocumentStatus
-                                  )
-                                }
-                                disabled={updatingDocumentId === document.id}
-                              >
-                                <SelectTrigger className="h-8 w-36 sm:w-[170px]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {DOCUMENT_STATUS_OPTIONS.map((status) => (
-                                    <SelectItem key={status} value={status}>
-                                      {documentStatusLabel(status)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                              {document.drive_url && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Select
+                                  value={document.status}
+                                  onValueChange={(value) =>
+                                    void handleDocumentStatusChange(
+                                      document,
+                                      value as BackendDocumentStatus
+                                    )
+                                  }
+                                  disabled={updatingDocumentId === document.id}
+                                >
+                                  <SelectTrigger className="h-8 w-36 sm:w-[170px]">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {DOCUMENT_STATUS_OPTIONS.map((status) => (
+                                      <SelectItem key={status} value={status}>
+                                        {documentStatusLabel(status)}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                                {document.drive_url && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                      window.open(document.drive_url || '', '_blank', 'noopener,noreferrer')
+                                    }
+                                  >
+                                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                                    Open
+                                  </Button>
+                                )}
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() =>
-                                    window.open(document.drive_url || '', '_blank', 'noopener,noreferrer')
-                                  }
+                                  onClick={() => setSelectedDocumentForVersion(document)}
                                 >
-                                  <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                                  Open
+                                  <FilePlus2 className="mr-1.5 h-3.5 w-3.5" />
+                                  Add Version
                                 </Button>
-                              )}
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setSelectedDocumentForVersion(document)}
-                              >
-                                <FilePlus2 className="mr-1.5 h-3.5 w-3.5" />
-                                Add Version
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => setPendingDeleteDocument(document)}
-                              >
-                                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                                Remove
-                              </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                                  onClick={() => setPendingDeleteDocument(document)}
+                                >
+                                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                                  Remove
+                                </Button>
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                            <span>Added {formatDateTime(document.added_at)}</span>
-                            <span>Updated {formatDateTime(document.updated_at)}</span>
-                            {latestVersion?.label && <span>Latest label: {latestVersion.label}</span>}
-                          </div>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                              <span>Added {formatDateTime(document.added_at)}</span>
+                              <span>Updated {formatDateTime(document.updated_at)}</span>
+                              {latestVersion?.label && <span>Latest label: {latestVersion.label}</span>}
+                            </div>
 
-                          <CollapsibleTrigger asChild>
-                            <Button variant="ghost" size="sm" className="w-fit px-0 text-slate-500">
-                              <ChevronDown
-                                className={cn(
-                                  'mr-1.5 h-4 w-4 transition-transform',
-                                  isExpanded && 'rotate-180'
-                                )}
-                              />
-                              {isExpanded ? 'Hide version history' : 'Show version history'}
-                            </Button>
-                          </CollapsibleTrigger>
+                            <CollapsibleTrigger asChild>
+                              <Button variant="ghost" size="sm" className="w-fit px-0 text-slate-500">
+                                <ChevronDown
+                                  className={cn(
+                                    'mr-1.5 h-4 w-4 transition-transform',
+                                    isExpanded && 'rotate-180'
+                                  )}
+                                />
+                                {isExpanded ? 'Hide version history' : 'Show version history'}
+                              </Button>
+                            </CollapsibleTrigger>
 
-                          <CollapsibleContent className="space-y-3 pt-2">
-                            {document.versions.length === 0 ? (
-                              <p className="text-sm text-slate-500">No version history available yet.</p>
-                            ) : (
-                              [...document.versions]
-                                .sort((a, b) => b.version_number - a.version_number)
-                                .map((version: BackendDocumentVersion) => (
-                                  <div
-                                    key={version.id}
-                                    className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-900"
-                                  >
-                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                      <div>
-                                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                                          Version {version.version_number}
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                          Uploaded {formatDateTime(version.uploaded_at)}
-                                        </p>
+                            <CollapsibleContent className="space-y-3 pt-2">
+                              {document.versions.length === 0 ? (
+                                <p className="text-sm text-slate-500">No version history available yet.</p>
+                              ) : (
+                                [...document.versions]
+                                  .sort((a, b) => b.version_number - a.version_number)
+                                  .map((version: BackendDocumentVersion) => (
+                                    <div
+                                      key={version.id}
+                                      className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-900"
+                                    >
+                                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                                            Version {version.version_number}
+                                          </p>
+                                          <p className="text-xs text-slate-500">
+                                            Uploaded {formatDateTime(version.uploaded_at)}
+                                          </p>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                          {version.label && (
+                                            <Badge variant="outline" className="text-xs">
+                                              {version.label}
+                                            </Badge>
+                                          )}
+                                          <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                              window.open(version.drive_url, '_blank', 'noopener,noreferrer')
+                                            }
+                                          >
+                                            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                                            Open Version
+                                          </Button>
+                                        </div>
                                       </div>
-                                      <div className="flex flex-wrap gap-2">
-                                        {version.label && (
-                                          <Badge variant="outline" className="text-[10px]">
-                                            {version.label}
-                                          </Badge>
-                                        )}
-                                        <Button
-                                          variant="outline"
-                                          size="sm"
-                                          onClick={() =>
-                                            window.open(version.drive_url, '_blank', 'noopener,noreferrer')
-                                          }
-                                        >
-                                          <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                                          Open Version
-                                        </Button>
-                                      </div>
+                                      {version.notes && (
+                                        <p className="text-sm text-slate-600 dark:text-slate-400">
+                                          {version.notes}
+                                        </p>
+                                      )}
                                     </div>
-                                    {version.notes && (
-                                      <p className="text-sm text-slate-600 dark:text-slate-400">
-                                        {version.notes}
-                                      </p>
-                                    )}
-                                  </div>
-                                ))
-                            )}
-                          </CollapsibleContent>
+                                  ))
+                              )}
+                            </CollapsibleContent>
+                          </div>
                         </div>
-                      </div>
-                    </Collapsible>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                      </Collapsible>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="notes">
+          <MatterNotesSection matterId={matter.id} />
+        </TabsContent>
+
+        <TabsContent value="events">
+          <MatterEventsSection matterId={matter.id} />
+        </TabsContent>
+
+        <TabsContent value="billing">
+          <MatterBillingSection matterId={matter.id} />
+        </TabsContent>
+      </Tabs>
 
       <DocumentFormDialog
         open={isLinkDialogOpen}
@@ -1807,15 +1787,6 @@ export function MatterDetailPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value?: string | null }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-xs font-medium text-slate-400 dark:text-slate-500">{label}</span>
-      <span className="text-sm text-slate-700 dark:text-slate-300">{value || '—'}</span>
     </div>
   );
 }

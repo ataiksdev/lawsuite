@@ -339,7 +339,7 @@ function OrgSwitcher({ collapsed }: { collapsed: boolean }) {
       </div>
       {!collapsed && (
         <>
-          <span className="flex-1 truncate text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+          <span className="flex-1 truncate text-xs font-semibold text-slate-700 dark:text-slate-300">
             {organisation?.name}
           </span>
           <ChevronsUpDown className="h-3 w-3 shrink-0 text-slate-400" />
@@ -370,7 +370,7 @@ function OrgSwitcher({ collapsed }: { collapsed: boolean }) {
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{org.name}</p>
-              <p className="text-[10px] text-slate-400 capitalize">{org.role} · {org.plan}</p>
+              <p className="text-xs text-slate-400 capitalize">{org.role} · {org.plan}</p>
             </div>
           </DropdownMenuItem>
         ))}
@@ -496,7 +496,7 @@ function SidebarContent({
                 <Separator className="my-3 bg-emerald-100 dark:bg-emerald-900/30" />
                 {!collapsed && (
                   <div className="px-3 mb-1">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-500 dark:text-emerald-400">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-emerald-500 dark:text-emerald-400">
                       Administration
                     </span>
                   </div>
@@ -661,7 +661,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
           >
             <Bell className="h-4 w-4" />
             {unreadCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-[9px] font-bold text-primary-foreground flex items-center justify-center">
+            <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-primary text-xs font-bold text-primary-foreground flex items-center justify-center">
             {unreadCount > 9 ? '9+' : unreadCount}
             </span>
             )}
@@ -702,7 +702,7 @@ function HeaderBar({ onMenuClick }: { onMenuClick: () => void }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-medium truncate">{notif.title}</span>
-                    <span className="text-[10px] text-slate-400 shrink-0">{formatRelative(notif.created_at)}</span>
+                    <span className="text-xs text-slate-400 shrink-0">{formatRelative(notif.created_at)}</span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">{notif.message}</p>
                 </div>
@@ -802,6 +802,8 @@ export function AppShell({ children }: AppShellProps) {
         description: 'See how clients, matters, and everything else fit together.',
         action: { label: 'Start Tour', onClick: startTour },
         duration: 12000,
+        position: 'bottom-left',
+        closeButton: true,
       });
       markPromptSeen();
     }, 1500);

@@ -174,7 +174,7 @@ export function UserSettingsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="mx-auto space-y-6 max-w-2xl">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">Settings</h1>
@@ -222,7 +222,7 @@ export function UserSettingsPage() {
           <div className="space-y-2">
             <Label htmlFor="email">Email Address</Label>
             <Input id="email" value={user.email} disabled className="bg-slate-50 dark:bg-slate-900 max-w-sm" />
-            <p className="text-[11px] text-slate-400">Contact your administrator to change your email address.</p>
+            <p className="text-xs text-slate-400">Contact your administrator to change your email address.</p>
           </div>
 
           <div className="flex justify-end">

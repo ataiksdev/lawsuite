@@ -1,7 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
+  Download,
   Loader2,
   NotebookPen,
   PenLine,
@@ -9,6 +12,7 @@ import {
   Search,
   Trash2,
   Type,
+  Upload,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -26,6 +30,16 @@ import {
   type NoteType,
 } from '@/lib/api/notes';
 import { SvgSketchpad } from '@/components/shared/svg-sketchpad';
+import {
+  MAX_NOTE_IMPORT_BYTES,
+  NOTE_IMPORT_ACCEPT,
+  buildNoteFile,
+  downloadTextFile,
+  isAcceptedNoteFile,
+  noteFileSlug,
+  parseNoteFile,
+  type NoteFileFormat,
+} from '@/lib/note-files';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,6 +47,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
@@ -122,12 +142,12 @@ function NoteCard({
       </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <Badge className={cn('text-[10px] flex items-center gap-1 border', typeBadgeClass(note.note_type))}>
+        <Badge className={cn('text-xs flex items-center gap-1 border', typeBadgeClass(note.note_type))}>
           {typeIcon(note.note_type)}
           {note.note_type}
         </Badge>
         {matterTitle && (
-          <Badge className="text-[10px] border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
+          <Badge className="text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300">
             {matterTitle}
           </Badge>
         )}
@@ -148,9 +168,52 @@ function NoteCard({
         </div>
       )}
 
-      <p className="mt-2 text-[10px] text-slate-400">
+      <p className="mt-2 text-xs text-slate-400">
         {note.author_name} · {formatRelative(note.updated_at)}
       </p>
+    </div>
+  );
+}
+
+// ── Collapsible note body ─────────────────────────────────────────────────────
+
+// Notes can be very long. Show roughly this many lines before folding.
+const COLLAPSED_BODY_LINES = 14;
+
+function NoteBody({ body }: { body: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const lineCount = useMemo(() => body.split('\n').length, [body]);
+  const isLong = lineCount > COLLAPSED_BODY_LINES || body.length > 1400;
+
+  return (
+    <div>
+      <div className="relative">
+        <p
+          className={cn(
+            'whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300',
+            isLong && !expanded && 'max-h-[24rem] overflow-hidden'
+          )}
+        >
+          {body}
+        </p>
+        {isLong && !expanded && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card to-transparent" />
+        )}
+      </div>
+      {isLong && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2 h-8 px-2 text-xs text-emerald-700 hover:text-emerald-800"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <><ChevronUp className="mr-1 h-3.5 w-3.5" />Show less</>
+          ) : (
+            <><ChevronDown className="mr-1 h-3.5 w-3.5" />Show full note ({lineCount} lines)</>
+          )}
+        </Button>
+      )}
     </div>
   );
 }
@@ -192,6 +255,15 @@ function NoteViewer({
     () => matterId !== 'none' ? events.filter((e) => e.matter_id === matterId) : events,
     [events, matterId]
   );
+
+  const handleExport = (format: NoteFileFormat) => {
+    if (!note.body) return;
+    downloadTextFile(
+      `${noteFileSlug(note.title)}.${format}`,
+      buildNoteFile(note.title, note.body, format),
+      format
+    );
+  };
 
   const handleSave = async () => {
     if (!title.trim()) return;
@@ -267,9 +339,25 @@ function NoteViewer({
               </Button>
             </>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
+            <>
+              {note.body && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline">
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Export
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => handleExport('md')}>Markdown (.md)</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExport('txt')}>Plain text (.txt)</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
+            </>
           )}
           <Button size="icon" aria-label="Close" variant="ghost" className="hidden xl:flex h-8 w-8 text-slate-400" onClick={onClose}>
             <X className="h-4 w-4" />
@@ -338,11 +426,7 @@ function NoteViewer({
           </Tabs>
         ) : (
           <>
-            {note.body && (
-              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-300">
-                {note.body}
-              </p>
-            )}
+            {note.body && <NoteBody body={note.body} />}
             {note.svg_content && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3">
                 <img
@@ -508,6 +592,45 @@ export function NotesPage() {
   const [filterMatter, setFilterMatter] = useState('all');
   const [filterType, setFilterType] = useState<NoteType | 'all'>('all');
 
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const handleImportFiles = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (files.length === 0) return;
+    setIsImporting(true);
+    const created: BackendNote[] = [];
+    const skipped: string[] = [];
+    for (const file of files) {
+      if (!isAcceptedNoteFile(file.name)) { skipped.push(`${file.name} (only .txt and .md are supported)`); continue; }
+      if (file.size > MAX_NOTE_IMPORT_BYTES) { skipped.push(`${file.name} (larger than 1 MB)`); continue; }
+      try {
+        const { title, body } = parseNoteFile(file.name, await file.text());
+        if (!body) { skipped.push(`${file.name} (empty)`); continue; }
+        created.push(
+          await createNote({
+            title,
+            body,
+            matter_id: filterMatter !== 'all' && filterMatter !== 'none' ? filterMatter : undefined,
+          })
+        );
+      } catch (err) {
+        skipped.push(`${file.name} (${err instanceof Error ? err.message : 'failed'})`);
+      }
+    }
+    if (created.length > 0) {
+      setNotes((prev) => [...created, ...prev]);
+      setIsCreating(false);
+      setSelectedNote(created[0]);
+      toast.success(`Imported ${created.length} note${created.length !== 1 ? 's' : ''}.`);
+    }
+    if (skipped.length > 0) {
+      toast.error(`Skipped ${skipped.length} file${skipped.length !== 1 ? 's' : ''}: ${skipped.join('; ')}`);
+    }
+    if (importInputRef.current) importInputRef.current.value = '';
+    setIsImporting(false);
+  };
+
   // Load everything on mount
   useEffect(() => {
     let cancelled = false;
@@ -583,19 +706,37 @@ export function NotesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Notes</h1>
           <p className="mt-0.5 text-sm text-slate-500">
-            Capture typed and handwritten notes. Optionally link to a matter or calendar event.
+            Capture typed and handwritten notes, or import .txt and .md files. Optionally link to a matter or calendar event.
           </p>
         </div>
-        {!isCreating && (
+        <div className="flex items-center gap-2">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept={NOTE_IMPORT_ACCEPT}
+            multiple
+            className="hidden"
+            onChange={(e) => void handleImportFiles(e.target.files)}
+          />
           <Button
-            data-tour="new-note-btn"
-            onClick={() => { setIsCreating(true); setSelectedNote(null); }}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            variant="outline"
+            disabled={isImporting}
+            onClick={() => importInputRef.current?.click()}
           >
-            <Plus className="h-4 w-4 mr-1.5" />
-            New Note
+            {isImporting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Upload className="h-4 w-4 mr-1.5" />}
+            Import
           </Button>
-        )}
+          {!isCreating && (
+            <Button
+              data-tour="new-note-btn"
+              onClick={() => { setIsCreating(true); setSelectedNote(null); }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Plus className="h-4 w-4 mr-1.5" />
+              New Note
+            </Button>
+          )}
+        </div>
       </div>
 
       {isLoading ? (

@@ -218,7 +218,7 @@ export function LinkDriveFolderDialog({
                 ].map(({ label, value }) => (
                   <div key={label} className="rounded-md border border-slate-200 dark:border-slate-700 py-2 px-1">
                     <p className="text-lg font-bold tabular-nums text-slate-900 dark:text-slate-50">{value}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">{label}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{label}</p>
                   </div>
                 ))}
               </div>

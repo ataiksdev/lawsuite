@@ -38,6 +38,7 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services.auth_service import AuthService
+from app.services.local_storage_service import LocalStorageService
 from app.services.supabase_storage_service import SupabaseStorageService
 
 router = APIRouter()
@@ -564,11 +565,12 @@ async def upload_organisation_logo(
 ):
     """
     Upload (or replace) the organisation's logo. Admin only.
-    Requires SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY to be configured —
-    returns 503 otherwise (see SupabaseStorageService).
+    Uses local filesystem storage when LOCAL_STORAGE_DIR is set (desktop
+    build), otherwise Supabase Storage — returns 503 if neither is
+    configured (see LocalStorageService/SupabaseStorageService).
     """
     filename, file_bytes = await _read_branding_image(file, "Logo")
-    storage = SupabaseStorageService()
+    storage = LocalStorageService() if settings.is_local_storage_configured else SupabaseStorageService()
     logo_url = await storage.upload_logo(
         org_id=current_user.org_id,
         file_bytes=file_bytes,

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 import vercelConfig from "./vercel.json";
 
 // Same-origin API proxy: the browser calls /api/*, and the Next server
@@ -18,6 +19,15 @@ const nextConfig: NextConfig = {
   // would otherwise redirect to the backend's own origin, which the CSP blocks.
   skipTrailingSlashRedirect: true,
   allowedDevOrigins: ['192.168.18.5', 'https://sphinxian-shu-untraveled.ngrok-free.dev'],
+  // Without this, Next.js infers the workspace root by walking up for the
+  // nearest lockfile — an unrelated package-lock.json in the user's home
+  // directory gets picked up, which makes `output: "standalone"` nest
+  // server.js many directories deep instead of at .next/standalone/server.js.
+  // Pinning it here keeps the build deterministic regardless of what else
+  // happens to sit above this repo on disk.
+  turbopack: {
+    root: path.join(__dirname),
+  },
   // Vercel applies vercel.json's security headers (CSP included) itself;
   // elsewhere apply the same ones here so staging tests what production serves.
   async headers() {

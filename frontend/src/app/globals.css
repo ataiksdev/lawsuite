@@ -6,7 +6,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-serif);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -699,7 +700,7 @@
 }
 
 .page-title {
-  @apply text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50;
+  @apply font-serif text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50;
 }
 
 .page-description {
@@ -712,11 +713,11 @@
 }
 
 .stat-value {
-  @apply text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50;
+  @apply font-serif text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50;
 }
 
 .stat-label {
-  @apply text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider;
+  @apply text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide;
 }
 
 /* Table row hover */
@@ -757,4 +758,13 @@
   opacity: 0.5;
   transform: rotate(2deg) scale(1.05);
   box-shadow: 0 10px 25px -5px oklch(0.2 0.02 65 / 0.2);
+}
+
+/* Serif for headings; everything else is sans (see --font-sans). */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+  }
 }

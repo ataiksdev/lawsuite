@@ -420,10 +420,10 @@ export function BillingPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
-          Billing & Subscription
+          Subscription
         </h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-          Subscribe, upgrade, and manage your firm&apos;s plan with Paystack.
+          Your firm&apos;s Lawmate plan. Upgrade, renew or change it here. Client invoices are under Invoices.
         </p>
       </div>
 

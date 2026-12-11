@@ -409,3 +409,12 @@ async def test_profile_title_and_firm_time_zone(client: AsyncClient):
     good_zone = await client.patch("/auth/organisation", json={"timezone": "Africa/Lagos"}, headers=headers)
     assert good_zone.status_code == 200
     assert good_zone.json()["timezone"] == "Africa/Lagos"
+
+
+@pytest.mark.asyncio
+async def test_organisation_reports_member_count(client: AsyncClient):
+    token, _ = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    org = await client.get("/auth/organisation", headers=headers)
+    assert org.status_code == 200, org.text
+    assert org.json()["member_count"] == 1

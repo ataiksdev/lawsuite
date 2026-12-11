@@ -465,7 +465,7 @@ const MATTER_TABS = [
   { value: 'tasks', label: 'Tasks', short: 'Tasks' },
   { value: 'documents', label: 'Documents', short: 'Docs' },
   { value: 'notes', label: 'Notes', short: 'Notes' },
-  { value: 'events', label: 'Events', short: 'Events' },
+  { value: 'events', label: 'Court dates', short: 'Dates' },
   { value: 'billing', label: 'Billing', short: 'Billing' },
 ] as const;
 

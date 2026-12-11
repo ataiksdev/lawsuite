@@ -58,6 +58,7 @@ interface BackendAuthOrganisation {
   vat_reg_no?: string | null;
   timezone?: string | null;
   matter_ref_pattern?: string | null;
+  member_count?: number | null;
   created_at: string;
 }
 
@@ -112,6 +113,7 @@ function mapBackendOrganisation(org: BackendAuthOrganisation): OrgResponse {
     vat_reg_no: org.vat_reg_no ?? undefined,
     timezone: org.timezone ?? undefined,
     matter_ref_pattern: org.matter_ref_pattern ?? undefined,
+    member_count: org.member_count ?? undefined,
     created_at: org.created_at,
   };
 }

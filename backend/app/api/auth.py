@@ -542,9 +542,20 @@ async def logout_everywhere(current_user: AuthUser, response: Response, db: DB):
 @router.get("/organisation", response_model=OrgResponse)
 async def get_organisation(current_user: AuthUser, db: DB):
     """Get the current organisation's profile."""
+    from sqlalchemy import func, select
+
+    from app.models.user import OrganisationMember
+
     service = AuthService(db)
     org = await service.get_organisation(current_user.org_id)
-    return OrgResponse.model_validate(org)
+    member_count = await db.scalar(
+        select(func.count())
+        .select_from(OrganisationMember)
+        .where(OrganisationMember.organisation_id == current_user.org_id)
+    )
+    response = OrgResponse.model_validate(org)
+    response.member_count = int(member_count or 0)
+    return response
 
 
 @router.patch("/organisation", response_model=OrgResponse)

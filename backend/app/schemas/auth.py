@@ -245,6 +245,8 @@ class OrgResponse(BaseModel):
     matter_ref_pattern: str | None = None
     timezone: str | None = None
     created_at: datetime
+    # Active members; only filled in by GET /auth/organisation.
+    member_count: int | None = None
 
     model_config = {"from_attributes": True}
 

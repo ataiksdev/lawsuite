@@ -16,6 +16,7 @@ interface UseSubscriptionReturn {
   // Convenience feature checks
   canUseDrive: boolean;
   canUseReports: boolean;
+  canUseLeads: boolean;
   canUseMfa: boolean;
   isOnTrial: boolean;
   trialEndsAt: Date | null;
@@ -85,6 +86,7 @@ export function useSubscription(): UseSubscriptionReturn {
     refetch: fetch,
     canUseDrive: subscription?.features?.drive_integration ?? false,
     canUseReports: subscription?.features?.reports ?? false,
+    canUseLeads: subscription?.features?.leads ?? false,
     canUseMfa: subscription?.features?.mfa ?? true,
     isOnTrial: subscription?.trial_active ?? false,
     trialEndsAt: subscription?.trial_ends_at ? new Date(subscription.trial_ends_at) : null,

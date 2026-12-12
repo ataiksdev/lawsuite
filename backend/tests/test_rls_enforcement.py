@@ -176,3 +176,33 @@ async def test_bypass_flag_sees_all_orgs(rls_conn):
     await rls_conn.execute(text("SELECT set_config('app.bypass_rls', 'on', false)"))
     result = await rls_conn.execute(text("SELECT count(*) FROM clients"))
     assert result.scalar() == 2
+
+
+@pytest.mark.asyncio
+async def test_leads_and_follow_ups_are_scoped_to_their_org(rls_conn):
+    org_a, org_b, *_ = await _seed_two_orgs(rls_conn)
+    await rls_conn.execute(text("SELECT set_config('app.bypass_rls', 'on', false)"))
+    lead_a, lead_b = uuid.uuid4(), uuid.uuid4()
+    for lead_id, org_id in ((lead_a, org_a), (lead_b, org_b)):
+        await rls_conn.execute(
+            text("""
+            INSERT INTO leads (id, organisation_id, name, source, stage, created_at, updated_at)
+            VALUES (:id, :org_id, 'Lead', 'whatsapp', 'new', now(), now())
+        """),
+            {"id": lead_id, "org_id": org_id},
+        )
+        await rls_conn.execute(
+            text("""
+            INSERT INTO lead_follow_ups (id, lead_id, organisation_id, due_on, note, created_at, updated_at)
+            VALUES (gen_random_uuid(), :lead_id, :org_id, current_date, 'Call', now(), now())
+        """),
+            {"lead_id": lead_id, "org_id": org_id},
+        )
+    await rls_conn.commit()
+
+    await _scope_to(rls_conn, org_a)
+    assert {row[0] for row in (await rls_conn.execute(text("SELECT id FROM leads"))).fetchall()} == {lead_a}
+    follow_up_leads = {
+        row[0] for row in (await rls_conn.execute(text("SELECT lead_id FROM lead_follow_ups"))).fetchall()
+    }
+    assert follow_up_leads == {lead_a}

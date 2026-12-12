@@ -11,6 +11,8 @@ export interface PlanFeatures {
   mfa: boolean;
   advanced_tasks: boolean;
   api_access: boolean;
+  // Leads module: Professional, Firm, Chambers and the free trial.
+  leads?: boolean;
 }
 
 export interface SubscriptionLimits {

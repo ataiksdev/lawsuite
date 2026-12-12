@@ -8,7 +8,7 @@ of the HTTP call you're on (see app/api/sync.py).
 
 Table coverage mirrors every model in app/models/ except the two that are
 pure local/installation state and never make sense to sync (nothing —
-there are no such tables today; all 24 models are in scope per the sync
+there are no such tables today; all 26 models are in scope per the sync
 plan). Each table is one of:
   - update-tracked: has updated_at, real conflict detection (both sides
     changed the same row since last sync) is possible.
@@ -132,6 +132,8 @@ TABLE_REGISTRY: list[TableSyncConfig] = [
     TableSyncConfig("organisation_members", models.OrganisationMember, update_tracked=False),
     TableSyncConfig("clients", models.Client, update_tracked=True),
     TableSyncConfig("matters", models.Matter, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
+    TableSyncConfig("leads", models.Lead, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
+    TableSyncConfig("lead_follow_ups", models.LeadFollowUp, update_tracked=True),
     TableSyncConfig("tasks", models.Task, update_tracked=True, reassign_missing_user_fk=("assigned_to",)),
     TableSyncConfig("task_comments", models.TaskComment, update_tracked=True),
     TableSyncConfig("task_watchers", models.TaskWatcher, update_tracked=False, conflict_key=("task_id", "user_id")),

@@ -43,6 +43,8 @@ TENANT_TABLES = [
     "disbursements",
     "payments",
     "audit_logs",
+    "leads",
+    "lead_follow_ups",
 ]
 
 _BYPASS = "current_setting('app.bypass_rls', true) = 'on'"
@@ -79,6 +81,10 @@ ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payments FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
+ALTER TABLE leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE leads FORCE ROW LEVEL SECURITY;
+ALTER TABLE lead_follow_ups ENABLE ROW LEVEL SECURITY;
+ALTER TABLE lead_follow_ups FORCE ROW LEVEL SECURITY;
 
 -- Policies: each row is visible only to the matching organisation,
 -- unless the session has explicitly opted into app.bypass_rls = 'on'
@@ -149,6 +155,15 @@ CREATE POLICY tenant_isolation ON payments
 
 DROP POLICY IF EXISTS tenant_isolation ON audit_logs;
 CREATE POLICY tenant_isolation ON audit_logs
+    USING ({_BYPASS} OR {_ORG_MATCH});
+
+-- Leads and their follow-ups carry organisation_id directly.
+DROP POLICY IF EXISTS tenant_isolation ON leads;
+CREATE POLICY tenant_isolation ON leads
+    USING ({_BYPASS} OR {_ORG_MATCH});
+
+DROP POLICY IF EXISTS tenant_isolation ON lead_follow_ups;
+CREATE POLICY tenant_isolation ON lead_follow_ups
     USING ({_BYPASS} OR {_ORG_MATCH});
 """
 

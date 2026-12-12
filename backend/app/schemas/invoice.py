@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from app.models.invoice import InvoiceStatus
 from app.models.invoice_line_item import LineItemKind
@@ -82,6 +82,16 @@ class UpdateInvoiceRequest(BaseModel):
 
 class VoidInvoiceRequest(BaseModel):
     reason: str | None = Field(None, max_length=500)
+
+
+class SendInvoiceRequest(BaseModel):
+    # Defaults to the client's email address when left out.
+    to: EmailStr | None = None
+    message: str = Field("", max_length=2000)
+
+
+class SendInvoiceResponse(BaseModel):
+    sent_to: str
 
 
 class MarkServedRequest(BaseModel):

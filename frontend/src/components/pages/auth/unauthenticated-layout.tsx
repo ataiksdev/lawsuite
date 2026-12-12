@@ -14,7 +14,7 @@ interface UnauthenticatedLayoutProps {
 
 export function UnauthenticatedLayout({ children }: UnauthenticatedLayoutProps) {
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-teal-50 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 p-4 overflow-hidden">
+    <div className="relative min-h-screen flex flex-col items-center justify-center bg-background text-foreground p-4 overflow-hidden">
       {/* Theme Toggle */}
       <div className="absolute top-4 right-4 z-50">
         <ThemeToggle />
@@ -22,36 +22,21 @@ export function UnauthenticatedLayout({ children }: UnauthenticatedLayoutProps) 
 
       {/* Background decorative elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        {/* Gradient orbs */}
-        <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-emerald-200/40 dark:bg-emerald-900/15 blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-teal-200/40 dark:bg-teal-900/15 blur-3xl" />
-        <div className="absolute top-1/4 left-1/4 w-64 h-64 rounded-full bg-emerald-100/30 dark:bg-emerald-800/10 blur-2xl" />
-
-        {/* Subtle legal-themed pattern (grid of thin lines) */}
-        <div
-          className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
-          style={{
-            backgroundImage: `
-              linear-gradient(90deg, #065f46 1px, transparent 1px),
-              linear-gradient(#065f46 1px, transparent 1px)
-            `,
-            backgroundSize: '60px 60px',
-          }}
-        />
+        {/* Soft brand-coloured glow, the same brown as the landing page */}
+        <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-primary/10 blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-primary/5 blur-3xl" />
       </div>
 
       {/* Main content area */}
       <div className="relative z-10 flex flex-col items-center w-full max-w-md">
         {/* Logo / Branding */}
-        <div className="flex flex-col items-center mb-8">
-          <img src="/logo.svg" alt="Lawmate" className="h-16 w-16 mb-4 shadow-lg shadow-black/10 rounded-2xl" />
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
-            Lawmate
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Intelligent Legal Practice Management
-          </p>
-        </div>
+        <a href="/" className="flex flex-col items-center mb-8 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="Lawmate home page">
+          <img src="/logo.svg" alt="" className="h-16 w-16 mb-4 shadow-lg shadow-black/10 rounded-2xl" />
+          <span className="text-2xl font-bold text-foreground tracking-tight">Lawmate</span>
+          <span className="text-sm text-muted-foreground mt-1 text-center">
+            Keep every case, deadline and invoice in one place
+          </span>
+        </a>
 
         {/* Page content (Card) */}
         <div className="w-full">

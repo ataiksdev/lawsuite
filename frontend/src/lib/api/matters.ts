@@ -41,6 +41,12 @@ export interface BackendMatter {
   matter_type: BackendMatterType;
   status: BackendMatterStatus;
   description?: string | null;
+  suit_no?: string | null;
+  court?: string | null;
+  court_division?: string | null;
+  judge?: string | null;
+  opposing_party?: string | null;
+  opposing_counsel?: string | null;
   drive_folder_url?: string | null;
   drive_folder_id?: string | null;
   opened_at: string;
@@ -74,6 +80,14 @@ export interface MatterUpsertPayload {
   description?: string;
   assigned_to?: string;
   target_close_at?: string;
+  suit_no?: string;
+  court?: string;
+  court_division?: string;
+  judge?: string;
+  opposing_party?: string;
+  opposing_counsel?: string;
+  // Edit-only: firms may keep their own file numbers.
+  reference_no?: string;
   // Client-generated key so a retried create request returns the original
   // row instead of creating a duplicate. Create-only, ignored on update.
   idempotency_key?: string;

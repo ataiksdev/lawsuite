@@ -213,9 +213,9 @@ export function DocumentFormDialog({
           {/* Document Type & Label row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label>Document Type</Label>
+              <Label htmlFor="document-form-document-type">Document Type</Label>
               <Select value={documentType} onValueChange={setDocumentType}>
-                <SelectTrigger className="h-10">
+                <SelectTrigger id="document-form-document-type" className="h-10">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -152,7 +152,7 @@ export function OnboardingPage() {
             </div>
 
             <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/30 px-4 py-3 text-xs text-emerald-800 dark:text-emerald-300">
-              🎉 Your account comes with a <strong>30-day free trial</strong> — full access to the paid features, no credit card required.
+              Your account comes with a <strong>30-day free trial</strong>, with full access to the paid features and no card needed.
             </div>
 
             <Button

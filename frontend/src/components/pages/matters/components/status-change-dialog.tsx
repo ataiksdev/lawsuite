@@ -136,9 +136,9 @@ export function StatusChangeDialog({
 
           {/* New Status */}
           <div className="space-y-2">
-            <Label>New Status</Label>
+            <Label htmlFor="status-change-new-status">New Status</Label>
             <Select value={newStatus} onValueChange={setNewStatus}>
-              <SelectTrigger className="h-10">
+              <SelectTrigger id="status-change-new-status" className="h-10">
                 <SelectValue placeholder="Select new status..." />
               </SelectTrigger>
               <SelectContent>

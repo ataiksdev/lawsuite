@@ -72,6 +72,12 @@ class Organisation(Base):
     # Optional full-width letterhead image; when set it replaces the
     # invoice's whole header band (see invoice.html).
     letterhead_url: Mapped[str | None] = mapped_column(String(500))
+    # Pattern for new matter references. Tokens: {YYYY} (year), {YY}, and a
+    # run of N in braces for the zero-padded sequence, e.g. {NNNN}.
+    # None means the Lawmate default, MAT-{YYYY}-{NNNN}.
+    matter_ref_pattern: Mapped[str | None] = mapped_column(String(50))
+    # IANA time zone used to show court dates and reminders.
+    timezone: Mapped[str | None] = mapped_column(String(64))
     address: Mapped[str | None] = mapped_column(Text)
     phone: Mapped[str | None] = mapped_column(String(50))
     website: Mapped[str | None] = mapped_column(String(255))

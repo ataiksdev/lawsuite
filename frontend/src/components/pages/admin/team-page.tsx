@@ -74,6 +74,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 function getRoleBadge(role: UserRole) {
   switch (role) {
@@ -212,21 +213,27 @@ function InviteMemberDialog({
               onChange={(event) => setFullName(event.target.value)}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Role</Label>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium leading-none">Role</legend>
             <div className="space-y-2">
               {roles.map((entry) => (
-                <button
+                <label
                   key={entry.value}
-                  type="button"
                   className={cn(
-                    'w-full rounded-lg border p-3 text-left transition-colors',
+                    'block w-full cursor-pointer rounded-lg border p-3 text-left transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
                     role === entry.value
                       ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/20'
                       : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'
                   )}
-                  onClick={() => setRole(entry.value)}
                 >
+                  <input
+                    type="radio"
+                    name="invite-role"
+                    value={entry.value}
+                    checked={role === entry.value}
+                    onChange={() => setRole(entry.value)}
+                    className="sr-only"
+                  />
                   <div className="flex items-start gap-3">
                     <div
                       className={cn(
@@ -243,10 +250,10 @@ function InviteMemberDialog({
                       <p className="mt-0.5 text-xs text-slate-500">{entry.desc}</p>
                     </div>
                   </div>
-                </button>
+                </label>
               ))}
             </div>
-          </div>
+          </fieldset>
           <div className="flex items-start gap-2 rounded-lg bg-primary/5 p-3">
             <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             <p className="text-xs text-primary/80">
@@ -379,8 +386,10 @@ export function TeamPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
             Team Management
           </h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            {members.length} members · {members.filter((entry) => entry.is_active).length} active
+          <p className="mt-0.5 min-h-5 text-sm text-slate-500 dark:text-slate-400">
+            {isLoading && members.length === 0
+              ? 'Loading team…'
+              : `${members.length} ${members.length === 1 ? 'member' : 'members'} · ${members.filter((entry) => entry.is_active).length} active`}
           </p>
         </div>
         <InviteMemberDialog onInvited={loadMembers}>
@@ -402,14 +411,7 @@ export function TeamPage() {
       </div>
 
       {isLoading ? (
-        <Card className="border-slate-200/80 dark:border-slate-700/80">
-          <CardContent className="flex items-center gap-3 py-10">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            <span className="text-sm text-slate-600 dark:text-slate-400">
-              Loading team members...
-            </span>
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={4} label="Loading team members" />
       ) : error ? (
         <Card className="border-slate-200/80 dark:border-slate-700/80">
           <CardContent className="space-y-4 py-8">
@@ -507,7 +509,7 @@ export function TeamPage() {
                             {!isSelf ? (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button
+                                  <Button aria-label={`Actions for ${member.full_name || member.email}`}
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8"

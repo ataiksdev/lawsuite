@@ -255,6 +255,7 @@ export function LinkDriveFolderDialog({
                 </p>
               </div>
               <Switch
+                aria-label="Import existing files"
                 checked={importExisting}
                 onCheckedChange={setImportExisting}
               />

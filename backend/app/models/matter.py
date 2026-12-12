@@ -60,6 +60,15 @@ class Matter(Base):
     )
     description: Mapped[str | None] = mapped_column(Text)
 
+    # Court case details. All optional: only litigation matters usually
+    # carry them, but any matter type may (e.g. an ADR or labour matter).
+    suit_no: Mapped[str | None] = mapped_column(String(100), index=True)
+    court: Mapped[str | None] = mapped_column(String(255))
+    court_division: Mapped[str | None] = mapped_column(String(255))
+    judge: Mapped[str | None] = mapped_column(String(255))
+    opposing_party: Mapped[str | None] = mapped_column(String(255))
+    opposing_counsel: Mapped[str | None] = mapped_column(String(255))
+
     # Google Drive
     drive_folder_url: Mapped[str | None] = mapped_column(Text)
     drive_folder_id: Mapped[str | None] = mapped_column(String(255))

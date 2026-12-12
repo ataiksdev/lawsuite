@@ -71,6 +71,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ListSkeleton } from '@/components/shared/list-skeleton';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -131,7 +132,7 @@ function NoteCard({
         <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate flex-1">
           {note.title}
         </p>
-        <Button
+        <Button aria-label="Delete note"
           variant="ghost"
           size="icon"
           className="h-6 w-6 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 shrink-0 -mt-0.5"
@@ -369,9 +370,9 @@ function NoteViewer({
       {editing && (
         <div className="grid grid-cols-1 gap-3 mt-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label className="text-xs text-slate-500">Linked Matter (optional)</Label>
+            <Label htmlFor="notes-linked-matter-optional" className="text-xs text-slate-500">Linked Matter (optional)</Label>
             <Select value={matterId} onValueChange={(v) => { setMatterId(v); setEventId('none'); }}>
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger id="notes-linked-matter-optional" className="h-8 text-xs">
                 <SelectValue placeholder="No matter" />
               </SelectTrigger>
               <SelectContent>
@@ -383,9 +384,9 @@ function NoteViewer({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs text-slate-500">Linked Event (optional)</Label>
+            <Label htmlFor="notes-linked-event-optional" className="text-xs text-slate-500">Linked Event (optional)</Label>
             <Select value={eventId} onValueChange={setEventId}>
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger id="notes-linked-event-optional" className="h-8 text-xs">
                 <SelectValue placeholder="No event" />
               </SelectTrigger>
               <SelectContent>
@@ -493,8 +494,8 @@ function NewNoteForm({
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label>Title</Label>
-        <Input
+        <Label htmlFor="notes-title">Title</Label>
+        <Input id="notes-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Note title…"
@@ -508,7 +509,7 @@ function NewNoteForm({
             Matter <span className="text-slate-400 font-normal">(optional)</span>
           </Label>
           <Select value={matterId} onValueChange={(v) => { setMatterId(v); setEventId('none'); }}>
-            <SelectTrigger className="h-9">
+            <SelectTrigger aria-label="Linked matter" className="h-9">
               <SelectValue placeholder="No matter" />
             </SelectTrigger>
             <SelectContent>
@@ -524,7 +525,7 @@ function NewNoteForm({
             Event <span className="text-slate-400 font-normal">(optional)</span>
           </Label>
           <Select value={eventId} onValueChange={setEventId}>
-            <SelectTrigger className="h-9">
+            <SelectTrigger aria-label="Linked event" className="h-9">
               <SelectValue placeholder="No event" />
             </SelectTrigger>
             <SelectContent>
@@ -740,12 +741,7 @@ export function NotesPage() {
       </div>
 
       {isLoading ? (
-        <Card>
-          <CardContent className="flex items-center gap-3 py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-            <span className="text-sm text-slate-500">Loading notes…</span>
-          </CardContent>
-        </Card>
+        <ListSkeleton rows={5} label="Loading notes" />
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[340px_minmax(0,1fr)]">
           {/* ── Left panel: list + filters — hidden on mobile when a note is open ── */}
@@ -763,7 +759,7 @@ export function NotesPage() {
               </div>
               <div className="flex gap-2">
                 <Select value={filterMatter} onValueChange={setFilterMatter}>
-                  <SelectTrigger className="h-8 flex-1 text-xs">
+                  <SelectTrigger aria-label="Filter by matter" className="h-8 flex-1 text-xs">
                     <SelectValue placeholder="All matters" />
                   </SelectTrigger>
                   <SelectContent>
@@ -775,7 +771,7 @@ export function NotesPage() {
                   </SelectContent>
                 </Select>
                 <Select value={filterType} onValueChange={(v) => setFilterType(v as NoteType | 'all')}>
-                  <SelectTrigger className="h-8 flex-1 text-xs">
+                  <SelectTrigger aria-label="Filter by type" className="h-8 flex-1 text-xs">
                     <SelectValue placeholder="All types" />
                   </SelectTrigger>
                   <SelectContent>

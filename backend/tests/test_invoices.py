@@ -657,3 +657,82 @@ async def test_line_item_matter_must_belong_to_invoice_client(client: AsyncClien
         f"/invoices/{invoice_id}/line-items/{item_id}", json={"matter_id": other_matter.json()["id"]}, headers=headers
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_send_invoice_to_client_by_email(client: AsyncClient, mock_resend, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "resend_api_key", "re_test_key")
+    token, client_id, matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    draft = await client.post(
+        "/invoices",
+        json={
+            "client_id": client_id,
+            "line_items": [
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 1_000_000,
+                    "matter_id": matter_a_id,
+                }
+            ],
+        },
+        headers=headers,
+    )
+    invoice_id = draft.json()["id"]
+
+    # A draft can't be sent.
+    not_yet = await client.post(f"/invoices/{invoice_id}/send", json={}, headers=headers)
+    assert not_yet.status_code == 422
+
+    await client.post(f"/invoices/{invoice_id}/issue", headers=headers)
+
+    # The client has no email on file, so an address must be given.
+    no_address = await client.post(f"/invoices/{invoice_id}/send", json={}, headers=headers)
+    assert no_address.status_code == 422
+
+    mock_resend.reset_mock()
+    sent = await client.post(
+        f"/invoices/{invoice_id}/send",
+        json={"to": "accounts@client.ng", "message": "Thank you for your instructions."},
+        headers=headers,
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["sent_to"] == "accounts@client.ng"
+
+    assert mock_resend.call_count == 1
+    params = mock_resend.call_args.args[0]
+    assert params["to"] == ["accounts@client.ng"]
+    assert params["reply_to"] == REGISTER["email"]
+    assert params["attachments"][0]["filename"].endswith(".pdf")
+    assert "Thank you for your instructions." in params["html"]
+
+
+@pytest.mark.asyncio
+async def test_send_invoice_reports_when_email_is_not_set_up(client: AsyncClient, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "resend_api_key", "")
+    token, client_id, matter_a_id, _ = await setup_two_matters(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    draft = await client.post(
+        "/invoices",
+        json={
+            "client_id": client_id,
+            "line_items": [
+                {
+                    "kind": "professional_fee",
+                    "description": "Fee",
+                    "unit_amount_kobo": 500_000,
+                    "matter_id": matter_a_id,
+                }
+            ],
+        },
+        headers=headers,
+    )
+    await client.post(f"/invoices/{draft.json()['id']}/issue", headers=headers)
+    resp = await client.post(f"/invoices/{draft.json()['id']}/send", json={"to": "a@b.ng"}, headers=headers)
+    assert resp.status_code == 503

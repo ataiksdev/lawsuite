@@ -33,18 +33,65 @@ _FOLDERS_RE = re.compile(r"/folders/([A-Za-z0-9_-]+)")
 _QUERY_ID_RE = re.compile(r"[?&]id=([A-Za-z0-9_-]+)")
 
 
+DEFAULT_REF_PATTERN = "MAT-{YYYY}-{NNNN}"
+_SEQ_TOKEN_RE = re.compile(r"\{(N+)\}")
+
+
+def format_reference(pattern: str, year: int, seq: int) -> str:
+    """Fill a firm's reference pattern, e.g. LM/{YYYY}/{NNN} -> LM/2026/014."""
+    out = pattern.replace("{YYYY}", str(year)).replace("{YY}", str(year)[-2:])
+    return _SEQ_TOKEN_RE.sub(lambda m: str(seq).zfill(len(m.group(1))), out)
+
+
+def _reference_like(pattern: str, year: int) -> str:
+    """SQL LIKE pattern matching every reference this pattern gives in a year."""
+    escaped = pattern.replace("%", r"\%").replace("_", r"\_")
+    escaped = escaped.replace("{YYYY}", str(year)).replace("{YY}", str(year)[-2:])
+    return _SEQ_TOKEN_RE.sub("%", escaped)
+
+
 async def _generate_reference(db: AsyncSession, org_id: uuid.UUID) -> str:
     year = datetime.now(timezone.utc).year
+    org_pattern = (
+        await db.execute(select(Organisation.matter_ref_pattern).where(Organisation.id == org_id))
+    ).scalar_one_or_none()
+    pattern = org_pattern or DEFAULT_REF_PATTERN
+
     count_result = await db.execute(
         select(func.count())
         .select_from(Matter)
         .where(
             Matter.organisation_id == org_id,
-            Matter.reference_no.like(f"MAT-{year}-%"),
+            Matter.reference_no.like(_reference_like(pattern, year), escape="\\"),
         )
     )
-    count = count_result.scalar_one()
-    return f"MAT-{year}-{str(count + 1).zfill(4)}"
+    seq = count_result.scalar_one() + 1
+    # References can now be edited by hand, so the count alone may land on
+    # one that is taken; step forward until a free one turns up.
+    for _ in range(1000):
+        candidate = format_reference(pattern, year, seq)
+        taken = (
+            await db.execute(
+                select(func.count())
+                .select_from(Matter)
+                .where(Matter.organisation_id == org_id, Matter.reference_no == candidate)
+            )
+        ).scalar_one()
+        if not taken:
+            return candidate
+        seq += 1
+    return format_reference(pattern, year, seq)
+
+
+_COURT_FIELDS = ("suit_no", "court", "court_division", "judge", "opposing_party", "opposing_counsel")
+
+
+def _clean(value: str | None) -> str | None:
+    """Trim a free-text field; blank becomes None."""
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
 
 
 class MatterService:
@@ -135,7 +182,11 @@ class MatterService:
         if assigned_to:
             query = query.where(Matter.assigned_to == assigned_to)
         if search:
-            query = query.where(Matter.title.ilike(f"%{search}%") | Matter.reference_no.ilike(f"%{search}%"))
+            query = query.where(
+                Matter.title.ilike(f"%{search}%")
+                | Matter.reference_no.ilike(f"%{search}%")
+                | Matter.suit_no.ilike(f"%{search}%")
+            )
 
         count_q = select(func.count()).select_from(query.subquery())
         total = (await self.db.execute(count_q)).scalar_one()
@@ -185,6 +236,12 @@ class MatterService:
             status=MatterStatus.intake,
             description=data.description,
             target_close_at=data.target_close_at,
+            suit_no=_clean(data.suit_no),
+            court=_clean(data.court),
+            court_division=_clean(data.court_division),
+            judge=_clean(data.judge),
+            opposing_party=_clean(data.opposing_party),
+            opposing_counsel=_clean(data.opposing_counsel),
         )
         self.db.add(matter)
         await self.db.flush()
@@ -241,6 +298,32 @@ class MatterService:
             await self._verify_client(data.client_id, org_id)
 
         update_data = data.model_dump(exclude_unset=True)
+        for field in _COURT_FIELDS:
+            if field in update_data:
+                update_data[field] = _clean(update_data[field])
+        if "reference_no" in update_data:
+            new_ref = (update_data["reference_no"] or "").strip()
+            if not new_ref:
+                update_data.pop("reference_no")
+            else:
+                update_data["reference_no"] = new_ref
+                if new_ref != matter.reference_no:
+                    clash = (
+                        await self.db.execute(
+                            select(func.count())
+                            .select_from(Matter)
+                            .where(
+                                Matter.organisation_id == org_id,
+                                Matter.reference_no == new_ref,
+                                Matter.id != matter_id,
+                            )
+                        )
+                    ).scalar_one()
+                    if clash:
+                        raise HTTPException(
+                            status_code=status.HTTP_409_CONFLICT,
+                            detail=f"Another matter already uses the reference {new_ref}.",
+                        )
         changed: dict = {}
         old_assigned_to = matter.assigned_to  # captured before the mutation loop below
 

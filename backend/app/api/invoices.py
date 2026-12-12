@@ -37,6 +37,8 @@ from app.schemas.invoice import (
     InvoiceListResponse,
     InvoiceResponse,
     MarkServedRequest,
+    SendInvoiceRequest,
+    SendInvoiceResponse,
     UpdateInvoiceRequest,
     VoidInvoiceRequest,
 )
@@ -145,6 +147,16 @@ async def void_invoice(invoice_id: uuid.UUID, payload: VoidInvoiceRequest, curre
     service = InvoiceService(db)
     invoice = await service.void_invoice(invoice_id, current_user.org_id, current_user.user_id, payload.reason)
     return _to_response(invoice)
+
+
+@router.post("/{invoice_id}/send", response_model=SendInvoiceResponse)
+async def send_invoice(invoice_id: uuid.UUID, payload: SendInvoiceRequest, current_user: AdminUser, db: ScopedDB):
+    """Email an issued invoice, with its PDF attached, to the client."""
+    service = InvoiceService(db)
+    sent_to = await service.send_to_client(
+        invoice_id, current_user.org_id, current_user.user_id, payload.to and str(payload.to), payload.message
+    )
+    return SendInvoiceResponse(sent_to=sent_to)
 
 
 @router.delete("/{invoice_id}", status_code=status.HTTP_204_NO_CONTENT)

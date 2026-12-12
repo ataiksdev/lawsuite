@@ -35,6 +35,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ListSkeleton, PageSkeleton } from '@/components/shared/list-skeleton';
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString('en-NG', {
@@ -121,9 +122,7 @@ function LinkedWorkSection({ clientId }: { clientId: string }) {
         </div>
 
         {isLoading ? (
-          <div className="flex items-center gap-2 text-sm text-slate-400 py-4">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading matters…
-          </div>
+          <ListSkeleton rows={3} label="Loading matters" />
         ) : error ? (
           <div className="flex items-center gap-2 text-sm text-red-600 py-2">
             <AlertTriangle className="h-4 w-4" /> {error}
@@ -254,12 +253,7 @@ export function ClientDetailPage() {
 
   if (isLoading) {
     return (
-      <Card className="shadow-sm">
-        <CardContent className="flex items-center gap-3 py-10">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm text-slate-600 dark:text-slate-400">Loading client details…</span>
-        </CardContent>
-      </Card>
+      <PageSkeleton label="Loading client" />
     );
   }
 
@@ -331,6 +325,13 @@ export function ClientDetailPage() {
             <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-900 dark:text-slate-100">Details</h3>
             <DetailRow label="Address" value={client.address} />
             <DetailRow label="Notes" value={client.notes || 'No notes recorded for this client yet.'} />
+            <div className="space-y-3 rounded-lg border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Tax details</h4>
+              <DetailRow label="Client type" value={client.client_type === 'corporate' ? 'Company or organisation' : 'Individual'} />
+              <DetailRow label="Tax ID (TIN)" value={client.tin} />
+              <DetailRow label="VAT registered" value={client.vat_registered ? 'Yes' : 'No'} />
+              {client.billing_address && <DetailRow label="Billing address" value={client.billing_address} />}
+            </div>
             <p className="border-t pt-3 text-xs text-slate-400 dark:text-slate-500">
               Last updated {formatDate(client.updated_at)}
             </p>

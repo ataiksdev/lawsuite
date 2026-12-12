@@ -165,7 +165,7 @@ export function ResetPasswordPage() {
                   autoComplete="new-password"
                   aria-invalid={!!errors.password}
                 />
-                <button
+                <button aria-label={showPassword ? 'Hide password' : 'Show password'}
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-600"
@@ -212,7 +212,7 @@ export function ResetPasswordPage() {
                   autoComplete="new-password"
                   aria-invalid={!!errors.confirm}
                 />
-                <button
+                <button aria-label={showConfirm ? 'Hide password' : 'Show password'}
                   type="button"
                   onClick={() => setShowConfirm((s) => !s)}
                   className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-400 hover:text-slate-600"

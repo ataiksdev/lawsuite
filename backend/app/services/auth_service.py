@@ -558,6 +558,9 @@ class AuthService:
         if data.full_name:
             user.full_name = data.full_name.strip()
 
+        if data.title is not None:
+            user.title = data.title.strip() or None
+
         await self.db.commit()
         await self.db.refresh(user)
         return user
@@ -645,7 +648,15 @@ class AuthService:
         if data.website is not None:
             org.website = data.website
         # Invoice payment/branding fields: an empty string clears the value.
-        for field in ("bank_name", "bank_account_name", "bank_account_number", "invoice_terms", "brand_color"):
+        for field in (
+            "bank_name",
+            "bank_account_name",
+            "bank_account_number",
+            "invoice_terms",
+            "brand_color",
+            "matter_ref_pattern",
+            "timezone",
+        ):
             value = getattr(data, field)
             if value is not None:
                 value = value.strip()

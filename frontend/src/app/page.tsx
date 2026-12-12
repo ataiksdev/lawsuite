@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
-import { useCurrentRoute, isAuthRoute, navigate } from '@/lib/router';
+import { useCurrentRoute, isAuthRoute, isAppPath, navigate } from '@/lib/router';
 import { useAuthStore } from '@/lib/auth-store';
 import apiClient from '@/lib/api-client';
 import { Scale } from 'lucide-react';
@@ -24,6 +24,11 @@ import { DashboardPage } from '@/components/pages/dashboard/dashboard-page';
 import { ClientListPage } from '@/components/pages/clients/client-list-page';
 import { ClientFormPage } from '@/components/pages/clients/client-form-page';
 import { ClientDetailPage } from '@/components/pages/clients/client-detail-page';
+
+// Lead Pages
+import { LeadListPage } from '@/components/pages/leads/lead-list-page';
+import { LeadFormPage } from '@/components/pages/leads/lead-form-page';
+import { LeadDetailPage } from '@/components/pages/leads/lead-detail-page';
 
 // Matter Pages
 import { MatterListPage } from '@/components/pages/matters/matter-list-page';
@@ -63,23 +68,23 @@ import { PlatformAdminPage } from '@/components/pages/platform/platform-admin-pa
 // 404 Page Component
 // ============================================================================
 
-function NotFoundPage({ route }: { route: string }) {
+function NotFoundPage({ route, signedIn = true }: { route: string; signedIn?: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-center">
+    <div className="flex flex-col items-center justify-center px-4 py-20 text-center">
       <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 p-6 mb-6">
-        <Scale className="h-12 w-12 text-emerald-600 dark:text-emerald-400" />
+        <Scale className="h-12 w-12 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
       </div>
-      <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-2">
-        Page Not Found
-      </h2>
+      <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-2">
+        Page not found
+      </h1>
       <p className="text-slate-500 dark:text-slate-400 max-w-md mb-6">
-        The page at <code className="font-mono bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">{route}</code> does not exist.
+        There is no page at <code className="font-mono break-all bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">{route}</code>.
       </p>
       <button
         onClick={() => navigate('/')}
         className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
       >
-        Go to Dashboard
+        {signedIn ? 'Go to Dashboard' : 'Go to the home page'}
       </button>
     </div>
   );
@@ -106,12 +111,18 @@ function AuthRouter({ route, isAuthenticated }: { route: string; isAuthenticated
   if (isAuthenticated) return null;
   const path = route.split('?')[0];
   if (path === '/' || path === '') return <LandingPage />;
+  if (path === '/pricing') return <LandingPage initialSection="pricing" />;
   if (path === '/register') return <RegisterPage />;
   if (path === '/forgot-password') return <ForgotPasswordPage />;
   if (path === '/reset-password') return <ResetPasswordPage />;
   if (path === '/accept-invite') return <AcceptInvitePage />;
   if (path === '/onboarding') return <OnboardingPage />;
-  return <LoginPage />;
+  if (path === '/login' || isAppPath(path)) return <LoginPage />;
+  return (
+    <div className="min-h-screen bg-background">
+      <NotFoundPage route={path} signedIn={false} />
+    </div>
+  );
 }
 
 // ============================================================================
@@ -127,6 +138,12 @@ function AppRouter({ route }: { route: string }) {
   if (route === '/clients/new' || route === '/clients/new/') return <ClientFormPage />;
   if (route.match(/^\/clients\/([^/]+)\/edit\/?$/)) return <ClientFormPage />;
   if (route.match(/^\/clients\/([^/]+)\/?$/)) return <ClientDetailPage />;
+
+  // Lead routes
+  if (route === '/leads' || route === '/leads/') return <LeadListPage />;
+  if (route === '/leads/new' || route === '/leads/new/') return <LeadFormPage />;
+  if (route.match(/^\/leads\/([^/]+)\/edit\/?$/)) return <LeadFormPage />;
+  if (route.match(/^\/leads\/([^/]+)\/?$/)) return <LeadDetailPage />;
 
   // Matter routes
   if (route === '/matters' || route === '/matters/') return <MatterListPage />;
@@ -161,6 +178,7 @@ function AppRouter({ route }: { route: string }) {
   if (route === '/settings' || route === '/settings/') return <UserSettingsPage />;
   if (route === '/settings/integrations' || route === '/settings/integrations/') return <IntegrationsPage />;
   if (route === '/settings/billing' || route === '/settings/billing/') return <BillingPage />;
+  if (route === '/pricing' || route === '/pricing/') return <BillingPage />;
 
   // Platform Admin Portal (operator-only)
   if (route === '/platform' || route === '/platform/') return <PlatformAdminPage />;

@@ -301,3 +301,120 @@ async def test_matter_reassignment_via_update_notifies_new_assignee(client: Asyn
     assert resp.status_code == 200
     assert mock_resend.called
     assert mock_resend.call_args[0][0]["to"] == ["reassign@mattertest.ng"]
+
+
+# ---------------------------------------------------------------------------
+# Court details, firm reference pattern, editable reference (UI review fixes)
+# ---------------------------------------------------------------------------
+
+COURT_FIELDS = {
+    "suit_no": "FHC/ABJ/CS/1234/2026",
+    "court": "Federal High Court",
+    "court_division": "Abuja Judicial Division",
+    "judge": "Hon. Justice A. B. Mohammed",
+    "opposing_party": "Zenith Holdings Ltd",
+    "opposing_counsel": "Adewale & Co",
+}
+
+
+@pytest.mark.asyncio
+async def test_matter_court_fields_round_trip_and_search(client: AsyncClient):
+    token, client_id = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    resp = await client.post(
+        "/matters/",
+        json={**MATTER_PAYLOAD, "matter_type": "litigation", "client_id": client_id, **COURT_FIELDS},
+        headers=headers,
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    for key, value in COURT_FIELDS.items():
+        assert body[key] == value
+
+    # Blank strings clear a field rather than storing "".
+    patch = await client.patch(f"/matters/{body['id']}", json={"judge": "  "}, headers=headers)
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["judge"] is None
+    assert patch.json()["suit_no"] == COURT_FIELDS["suit_no"]
+
+    # The suit number finds the matter in the matter list and in global search.
+    listed = await client.get("/matters/", params={"search": "CS/1234"}, headers=headers)
+    assert listed.status_code == 200
+    assert any(m["id"] == body["id"] for m in listed.json()["items"])
+
+    found = await client.get("/search", params={"q": "CS/1234"}, headers=headers)
+    assert found.status_code == 200
+    assert any(hit["kind"] == "matter" for hit in found.json()["results"])
+
+
+@pytest.mark.asyncio
+async def test_firm_reference_pattern_is_used_for_new_matters(client: AsyncClient):
+    token, client_id = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    bad = await client.patch("/auth/organisation", json={"matter_ref_pattern": "LIT/{YYYY}"}, headers=headers)
+    assert bad.status_code == 422
+
+    ok = await client.patch("/auth/organisation", json={"matter_ref_pattern": "LIT/{YY}/{NNN}"}, headers=headers)
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["matter_ref_pattern"] == "LIT/{YY}/{NNN}"
+
+    r1 = await client.post("/matters/", json={**MATTER_PAYLOAD, "client_id": client_id}, headers=headers)
+    r2 = await client.post(
+        "/matters/", json={**MATTER_PAYLOAD, "client_id": client_id, "title": "Second"}, headers=headers
+    )
+    ref1, ref2 = r1.json()["reference_no"], r2.json()["reference_no"]
+    assert ref1.startswith("LIT/") and ref1.endswith("/001")
+    assert ref2.endswith("/002")
+
+
+@pytest.mark.asyncio
+async def test_reference_number_can_be_edited_but_not_duplicated(client: AsyncClient):
+    token, client_id = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    r1 = await client.post("/matters/", json={**MATTER_PAYLOAD, "client_id": client_id}, headers=headers)
+    r2 = await client.post(
+        "/matters/", json={**MATTER_PAYLOAD, "client_id": client_id, "title": "Second"}, headers=headers
+    )
+
+    renamed = await client.patch(f"/matters/{r1.json()['id']}", json={"reference_no": "OLD/2019/77"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["reference_no"] == "OLD/2019/77"
+
+    clash = await client.patch(f"/matters/{r2.json()['id']}", json={"reference_no": "OLD/2019/77"}, headers=headers)
+    assert clash.status_code == 409
+
+    # The next generated number skips past what is already used.
+    r3 = await client.post(
+        "/matters/", json={**MATTER_PAYLOAD, "client_id": client_id, "title": "Third"}, headers=headers
+    )
+    assert r3.status_code == 201
+    assert r3.json()["reference_no"] not in {"OLD/2019/77", r2.json()["reference_no"]}
+
+
+@pytest.mark.asyncio
+async def test_profile_title_and_firm_time_zone(client: AsyncClient):
+    token, _ = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    me = await client.patch("/auth/me", json={"title": "Barr."}, headers=headers)
+    assert me.status_code == 200, me.text
+    assert me.json()["title"] == "Barr."
+    assert (await client.get("/auth/me", headers=headers)).json()["title"] == "Barr."
+
+    bad_zone = await client.patch("/auth/organisation", json={"timezone": "Mars/Olympus"}, headers=headers)
+    assert bad_zone.status_code == 422
+    good_zone = await client.patch("/auth/organisation", json={"timezone": "Africa/Lagos"}, headers=headers)
+    assert good_zone.status_code == 200
+    assert good_zone.json()["timezone"] == "Africa/Lagos"
+
+
+@pytest.mark.asyncio
+async def test_organisation_reports_member_count(client: AsyncClient):
+    token, _ = await setup(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    org = await client.get("/auth/organisation", headers=headers)
+    assert org.status_code == 200, org.text
+    assert org.json()["member_count"] == 1

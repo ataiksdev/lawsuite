@@ -11,6 +11,7 @@ same backend process via a static file mount (see app/main.py) — the
 desktop app's frontend already talks to this backend on localhost, so no
 separate file server is needed.
 """
+
 import time
 import uuid
 from pathlib import Path

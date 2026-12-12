@@ -35,6 +35,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SetupChecklist } from '@/components/onboarding/setup-checklist';
 import { UserRole } from '@/lib/types';
+import { firmTimeZone } from '@/lib/datetime';
 
 // ============================================================================
 // Types
@@ -156,6 +157,17 @@ function StatCard({
 // ============================================================================
 // Dashboard Page
 // ============================================================================
+
+/** "Barr. Abbas" when a title is set in Settings, otherwise the first name. */
+function greetingName(user: { title?: string; first_name?: string; last_name?: string } | null | undefined): string {
+  if (!user) return 'there';
+  const title = user.title?.trim();
+  const surname = user.last_name || user.first_name || '';
+  // SAN follows the name ("Okafor, SAN"); every other title comes before it.
+  if (title && /^SAN$/i.test(title)) return surname ? `${surname}, SAN` : 'there';
+  if (title) return `${title} ${surname}`.trim();
+  return user.first_name || 'there';
+}
 
 export function DashboardPage() {
   const { user, organisation } = useAuthStore();
@@ -280,7 +292,9 @@ export function DashboardPage() {
   useEffect(() => { void load(); }, [load]);
 
   const greeting = () => {
-    const h = new Date().getHours();
+    const h = Number(
+      new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: firmTimeZone() }).format(new Date())
+    );
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
@@ -292,10 +306,11 @@ export function DashboardPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-[26px] font-semibold tracking-tight text-foreground">
-            {greeting()}, Barrister {user?.first_name || 'there'}
+            {greeting()}, {greetingName(user)}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {organisation?.name} · {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {organisation?.name} ·{' '}
+            {new Date().toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: firmTimeZone() })}
           </p>
         </div>
         <Button

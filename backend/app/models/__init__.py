@@ -8,6 +8,7 @@ from app.models.disbursement import Disbursement, DisbursementType
 from app.models.fee_arrangement import FeeArrangement, FeeArrangementType
 from app.models.invoice import Invoice, InvoiceStatus
 from app.models.invoice_line_item import InvoiceLineItem, LineItemKind
+from app.models.lead import Lead, LeadFollowUp, LeadSource, LeadStage
 from app.models.matter import Matter, MatterStatus, MatterType
 from app.models.matter_document import (
     DocumentStatus,
@@ -41,6 +42,10 @@ __all__ = [
     "User",
     "OrganisationMember",
     "Client",
+    "Lead",
+    "LeadFollowUp",
+    "LeadSource",
+    "LeadStage",
     "Matter",
     "MatterStatus",
     "MatterType",

@@ -57,6 +57,7 @@ async def global_search(
                     or_(
                         Matter.title.ilike(term),
                         Matter.reference_no.ilike(term),
+                        Matter.suit_no.ilike(term),
                         Matter.description.ilike(term),
                     ),
                 )
@@ -73,7 +74,9 @@ async def global_search(
                 "kind": "matter",
                 "id": str(m.id),
                 "title": m.title,
-                "subtitle": f"{m.reference_no} · {m.client.name if m.client else ''}",
+                "subtitle": " · ".join(
+                    part for part in (m.reference_no, m.suit_no, m.client.name if m.client else None) if part
+                ),
                 "url": _matter_url(str(m.id)),
                 "status": m.status.value,
             }

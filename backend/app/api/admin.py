@@ -86,7 +86,7 @@ class FeatureFlagsRequest(BaseModel):
     Pass flags={} to clear all overrides and revert to plan defaults.
 
     Valid boolean feature keys:
-      drive_integration, reports, mfa, advanced_tasks, api_access
+      drive_integration, reports, mfa, advanced_tasks, api_access, leads
     """
 
     flags: dict[str, bool] = {}

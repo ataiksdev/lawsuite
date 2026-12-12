@@ -90,8 +90,9 @@ function matterTypeBadgeClass(type: BackendMatterType): string {
   const map: Record<BackendMatterType, string> = {
     advisory:
       'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/30 dark:text-teal-300 dark:border-teal-800',
+    // Neutral on purpose: red is kept for overdue items and errors.
     litigation:
-      'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800',
+      'bg-stone-100 text-stone-800 border-stone-300 dark:bg-stone-800/60 dark:text-stone-200 dark:border-stone-600',
     compliance:
       'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/30 dark:text-purple-300 dark:border-purple-800',
     drafting:
@@ -333,7 +334,7 @@ export function MatterListPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as StatusFilter)}>
-              <SelectTrigger className="h-9 w-[140px]">
+              <SelectTrigger aria-label="Filter by status" className="h-9 w-[140px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -346,7 +347,7 @@ export function MatterListPage() {
             </Select>
 
             <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as TypeFilter)}>
-              <SelectTrigger className="h-9 w-[140px]">
+              <SelectTrigger aria-label="Filter by matter type" className="h-9 w-[140px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -360,7 +361,7 @@ export function MatterListPage() {
 
             {/* Client filter — always visible sm+, hidden on xs */}
             <Select value={clientFilter} onValueChange={setClientFilter}>
-              <SelectTrigger className="hidden sm:flex h-9 w-[160px]">
+              <SelectTrigger aria-label="Filter by client" className="hidden sm:flex h-9 w-[160px]">
                 <SelectValue placeholder="All Clients" />
               </SelectTrigger>
               <SelectContent>
@@ -375,7 +376,7 @@ export function MatterListPage() {
 
             {/* Assignee filter — always visible md+, hidden on xs/sm */}
             <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-              <SelectTrigger className="hidden md:flex h-9 w-[155px]">
+              <SelectTrigger aria-label="Filter by assignee" className="hidden md:flex h-9 w-[155px]">
                 <SelectValue placeholder="All Assignees" />
               </SelectTrigger>
               <SelectContent>
@@ -428,7 +429,7 @@ export function MatterListPage() {
         {showMoreFilters && (
           <div className="flex flex-wrap gap-2 sm:hidden">
             <Select value={clientFilter} onValueChange={setClientFilter}>
-              <SelectTrigger className="h-9 flex-1 min-w-[140px]">
+              <SelectTrigger aria-label="Filter by client" className="h-9 flex-1 min-w-[140px]">
                 <SelectValue placeholder="All Clients" />
               </SelectTrigger>
               <SelectContent>
@@ -441,7 +442,7 @@ export function MatterListPage() {
               </SelectContent>
             </Select>
             <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-              <SelectTrigger className="h-9 flex-1 min-w-[140px]">
+              <SelectTrigger aria-label="Filter by assignee" className="h-9 flex-1 min-w-[140px]">
                 <SelectValue placeholder="All Assignees" />
               </SelectTrigger>
               <SelectContent>
@@ -599,7 +600,7 @@ export function MatterListPage() {
                       <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button
+                            <Button aria-label="Matter actions"
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
@@ -699,7 +700,7 @@ export function MatterListPage() {
                 Page {currentPage} of {totalPages}
               </p>
               <div className="flex items-center gap-1">
-                <Button
+                <Button aria-label="Previous page"
                   variant="outline"
                   size="icon"
                   className="h-8 w-8"
@@ -738,7 +739,7 @@ export function MatterListPage() {
                       </React.Fragment>
                     );
                   })}
-                <Button
+                <Button aria-label="Next page"
                   variant="outline"
                   size="icon"
                   className="h-8 w-8"

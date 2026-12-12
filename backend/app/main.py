@@ -107,6 +107,7 @@ from app.api import (
     integrations,
     invoice_payments,
     invoices,
+    leads,
     matters,
     notes,
     notifications,
@@ -119,6 +120,7 @@ from app.api import (
 
 app.include_router(auth.router, prefix="/auth", tags=["auth"])
 app.include_router(clients.router, prefix="/clients", tags=["clients"])
+app.include_router(leads.router, prefix="/leads", tags=["leads"])
 app.include_router(matters.router, prefix="/matters", tags=["matters"])
 
 # Tasks are mounted under /matters (nested routes) AND /tasks (overdue endpoint)

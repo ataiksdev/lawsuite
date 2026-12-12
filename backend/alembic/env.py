@@ -52,6 +52,17 @@ def run_migrations_online() -> None:
         with context.begin_transaction():
             context.run_migrations()
 
+        # Re-apply row-level security after every migration run, so a new tenant
+        # table is protected on the next start without a manual step. It is
+        # safe to repeat, and a failure stops the start rather than letting
+        # the API run with a table unprotected.
+        from app.models.rls import apply_rls
+
+        if apply_rls(connection):
+            print("RLS policies applied.")
+        else:
+            print("RLS policies skipped: not every tenant table exists at this revision.")
+
 
 if context.is_offline_mode():
     run_migrations_offline()

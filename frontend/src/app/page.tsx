@@ -25,6 +25,11 @@ import { ClientListPage } from '@/components/pages/clients/client-list-page';
 import { ClientFormPage } from '@/components/pages/clients/client-form-page';
 import { ClientDetailPage } from '@/components/pages/clients/client-detail-page';
 
+// Lead Pages
+import { LeadListPage } from '@/components/pages/leads/lead-list-page';
+import { LeadFormPage } from '@/components/pages/leads/lead-form-page';
+import { LeadDetailPage } from '@/components/pages/leads/lead-detail-page';
+
 // Matter Pages
 import { MatterListPage } from '@/components/pages/matters/matter-list-page';
 import { MatterFormPage } from '@/components/pages/matters/matter-form-page';
@@ -133,6 +138,12 @@ function AppRouter({ route }: { route: string }) {
   if (route === '/clients/new' || route === '/clients/new/') return <ClientFormPage />;
   if (route.match(/^\/clients\/([^/]+)\/edit\/?$/)) return <ClientFormPage />;
   if (route.match(/^\/clients\/([^/]+)\/?$/)) return <ClientDetailPage />;
+
+  // Lead routes
+  if (route === '/leads' || route === '/leads/') return <LeadListPage />;
+  if (route === '/leads/new' || route === '/leads/new/') return <LeadFormPage />;
+  if (route.match(/^\/leads\/([^/]+)\/edit\/?$/)) return <LeadFormPage />;
+  if (route.match(/^\/leads\/([^/]+)\/?$/)) return <LeadDetailPage />;
 
   // Matter routes
   if (route === '/matters' || route === '/matters/') return <MatterListPage />;

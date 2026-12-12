@@ -35,6 +35,7 @@ import {
   Loader2,
   HelpCircle,
   Receipt,
+  Target,
 } from 'lucide-react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -219,6 +220,7 @@ const mainNavItems: NavItem[] = [
   { label: 'Calendar',   path: '/calendar',  icon: CalendarDays },
   { label: 'Notes',      path: '/notes',     icon: NotebookPen },
   { label: 'Clients',    path: '/clients',   icon: Users },
+  { label: 'Leads',      path: '/leads',     icon: Target },
   { label: 'Invoices',   path: '/admin/invoices', icon: Receipt, adminOnly: true },
   { label: 'Tasks',      path: '/tasks',     icon: CheckSquare },
   { label: 'Documents',  path: '/documents', icon: FileText },

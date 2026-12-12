@@ -50,6 +50,7 @@ PLAN_FEATURES = {
         "reports": False,
         "advanced_tasks": False,
         "api_access": False,
+        "leads": False,
     },
     "solo": {
         "name": "Solo",
@@ -63,6 +64,7 @@ PLAN_FEATURES = {
         "mfa": True,
         "advanced_tasks": False,
         "api_access": False,
+        "leads": False,
     },
     "pro": {
         "name": "Professional",
@@ -76,6 +78,7 @@ PLAN_FEATURES = {
         "mfa": True,
         "advanced_tasks": False,
         "api_access": False,
+        "leads": True,
     },
     "firm": {
         "name": "Firm",
@@ -89,6 +92,7 @@ PLAN_FEATURES = {
         "mfa": True,
         "advanced_tasks": True,
         "api_access": False,
+        "leads": True,
     },
     "agency": {
         "name": "Chambers",
@@ -102,6 +106,7 @@ PLAN_FEATURES = {
         "mfa": True,
         "advanced_tasks": True,
         "api_access": True,
+        "leads": True,
     },
     "trial": {
         "name": "Free Trial",
@@ -115,6 +120,7 @@ PLAN_FEATURES = {
         "mfa": True,
         "advanced_tasks": True,
         "api_access": False,
+        "leads": True,
     },
 }
 
@@ -1213,16 +1219,27 @@ class BillingService:
     async def check_feature_access(
         self,
         org_id: uuid.UUID,
-        feature: Literal["drive_integration", "reports"],
+        feature: Literal["drive_integration", "reports", "leads"],
     ) -> None:
         """
         Raise 402 if the org's plan doesn't include the requested feature.
-        Called before Drive/Docs/Gmail API operations and report generation.
+        Called before Drive/Docs/Gmail API operations, report generation and
+        every Leads endpoint.
         """
         org = await self._get_org(org_id)
         _, features = get_effective_plan(org)
 
         if not features.get(feature):
+            if feature == "leads":
+                # Solo is a paid plan without Leads, so "upgrade to a paid
+                # plan" would be wrong here.
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail=(
+                        f"Leads is not available on the {_plan_label(org)} plan. "
+                        "Upgrade to Professional or higher to track leads."
+                    ),
+                )
             feature_label = feature.replace("_", " ").title()
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,

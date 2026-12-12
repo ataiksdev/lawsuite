@@ -206,3 +206,39 @@ async def test_leads_and_follow_ups_are_scoped_to_their_org(rls_conn):
         row[0] for row in (await rls_conn.execute(text("SELECT lead_id FROM lead_follow_ups"))).fetchall()
     }
     assert follow_up_leads == {lead_a}
+
+
+@pytest.mark.asyncio
+async def test_apply_rls_is_safe_to_repeat_and_skips_when_a_table_is_missing(db_session):
+    """Deploys run apply_rls on every start (end of `alembic upgrade`), so it
+    must leave the same policies however often it runs, and change nothing
+    while a tenant table is missing."""
+    from sqlalchemy import create_engine, pool
+    from sqlalchemy import text as sync_text
+
+    from app.models.rls import TENANT_TABLES, apply_rls
+
+    # db_session has just created every table; use the same test database.
+    engine = create_engine(TEST_DATABASE_URL.replace("+asyncpg", "+psycopg2"), poolclass=pool.NullPool)
+    count_policies = sync_text(
+        "SELECT count(*) FROM pg_policies WHERE policyname = 'tenant_isolation' AND tablename = ANY(:tables)"
+    )
+    try:
+        with engine.connect() as connection:
+            assert apply_rls(connection) is True
+            assert apply_rls(connection) is True
+            assert connection.execute(count_policies, {"tables": TENANT_TABLES}).scalar() == len(TENANT_TABLES)
+            forced = connection.execute(
+                sync_text(
+                    "SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE relname = ANY(:t)"
+                ),
+                {"t": TENANT_TABLES},
+            ).scalar()
+            assert forced is True
+            connection.commit()
+
+            connection.exec_driver_sql("DROP TABLE lead_follow_ups")
+            connection.commit()
+            assert apply_rls(connection) is False
+    finally:
+        engine.dispose()

@@ -1,10 +1,14 @@
 """
 Row Level Security helper.
 
-Run this ONCE after the initial migration to add RLS policies
-to all tenant-scoped tables.
+Adds RLS policies to all tenant-scoped tables. Safe to run any number of
+times: every statement either is a no-op when already applied or drops and
+recreates its policy inside one transaction.
 
-Usage:
+It runs by itself at the end of every `alembic upgrade` (see
+alembic/env.py), and the deploy start commands run `alembic upgrade head`
+before the API starts, so a new tenant table gets its policy on the next
+start with no manual step. To run it by hand:
     poetry run python -m app.models.rls
 
 RLS enforces that every query against a tenant table is automatically
@@ -167,27 +171,63 @@ CREATE POLICY tenant_isolation ON lead_follow_ups
     USING ({_BYPASS} OR {_ORG_MATCH});
 """
 
-if __name__ == "__main__":
-    import psycopg2
+# Any constant works; it only has to be the same for every process that
+# applies the policies, so two instances starting at once take turns.
+_RLS_LOCK_KEY = 7_302_118_441
+
+
+def missing_tenant_tables(connection) -> list[str]:
+    """Tenant tables that don't exist in this database yet (or any more)."""
+    missing = []
+    for table in TENANT_TABLES:
+        exists = connection.exec_driver_sql("SELECT to_regclass(%s) IS NOT NULL", (f"public.{table}",)).scalar()
+        if not exists:
+            missing.append(table)
+    return missing
+
+
+def apply_rls(connection) -> bool:
+    """Apply the RLS policies on a SQLAlchemy connection that uses psycopg2.
+
+    Everything runs in one transaction, so a policy is never missing between
+    its DROP and CREATE, and a failure changes nothing. Returns False, and
+    changes nothing, when some tenant table doesn't exist, as happens part of
+    the way through a downgrade.
+    """
+    if connection.in_transaction():
+        # Finish whatever the caller left open (e.g. Alembic's last step).
+        connection.commit()
+    with connection.begin():
+        connection.exec_driver_sql("SELECT pg_advisory_xact_lock(%s)", (_RLS_LOCK_KEY,))
+        if missing_tenant_tables(connection):
+            return False
+        connection.exec_driver_sql(RLS_STATEMENTS)
+    return True
+
+
+def main() -> int:
+    from sqlalchemy import create_engine, pool
 
     from app.core.config import settings
 
-    # Use sync URL, strip asyncpg/psycopg2 prefix for raw psycopg2 use
-    sync_url = settings.database_url_sync.replace("postgresql+psycopg2://", "postgresql://").replace(
-        "postgresql+asyncpg://", "postgresql://"
-    )
-
+    engine = create_engine(settings.sync_database_url, poolclass=pool.NullPool)
     try:
-        conn = psycopg2.connect(sync_url)
-        conn.autocommit = True
-        cur = conn.cursor()
-        try:
-            cur.execute(RLS_STATEMENTS)
-            print("RLS policies applied successfully.")
-        except Exception as e:
-            print(f"RLS execution error: {e}")
-        finally:
-            cur.close()
-            conn.close()
-    except Exception as e:
-        print(f"Database connection error: {e}")
+        with engine.connect() as connection:
+            missing = missing_tenant_tables(connection)
+            if missing:
+                print(f"RLS not applied: these tables don't exist yet: {', '.join(missing)}. Run migrations first.")
+                return 1
+            apply_rls(connection)
+    except Exception as e:  # noqa: BLE001 -- report and exit non-zero for scripts
+        print(f"RLS policies could not be applied: {e}")
+        return 1
+    finally:
+        engine.dispose()
+    print("RLS policies applied successfully.")
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main())

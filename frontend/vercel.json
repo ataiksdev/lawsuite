@@ -4,7 +4,7 @@
   "outputDirectory": ".next",
   "installCommand": "npm ci",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://lexopsbe.onrender.com/:path*" },
+    { "source": "/api/:path*", "destination": "https://lexopsbe-frankfurt.onrender.com/:path*" },
     { "source": "/((?!api/|terms/?$|privacy/?$|pricing/?$).*)", "destination": "/" }
   ],
   "headers": [
